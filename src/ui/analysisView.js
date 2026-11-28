@@ -248,13 +248,16 @@ export function renderAnalysisView(state) {
                   .map((slot) => {
                     const att = diagnosis.counterBuild.optimalLoadout[slot];
                     return `
-                      <div class="card-inset" style="padding:9px 11px;">
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-                          <span class="label-caps text-amber">${SLOT_LABELS[slot]}</span>
-                          <span class="font-mono muted" style="font-size:10px;">${esc(att ? formatPrice(att.price, att.unlockCost) : '$0')}</span>
+                      <div class="card-inset" style="padding:10px 11px;display:flex;align-items:flex-start;gap:10px;">
+                        ${renderThumb(att?.imageUrl ?? null, att ? att.name : 'Werkstandard', slot, 'thumb-sm')}
+                        <div style="min-width:0;flex:1;">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+                            <span class="label-caps text-amber">${SLOT_LABELS[slot]}</span>
+                            <span class="font-mono muted" style="font-size:10px;">${esc(att ? formatPrice(att.price, att.unlockCost) : '$0')}</span>
+                          </div>
+                          <div class="truncate" style="font-size:12px;font-weight:700;margin-top:2px;">${esc(att ? att.name : 'Werkstandard')}</div>
+                          <div class="muted" style="font-size:11px;line-height:1.35;margin-top:3px;">${esc(diagnosis.slotReasons[slot])}</div>
                         </div>
-                        <div class="truncate" style="font-size:12px;font-weight:700;margin-top:2px;">${esc(att ? att.name : 'Werkstandard')}</div>
-                        <div class="muted" style="font-size:11px;line-height:1.35;margin-top:3px;">${esc(diagnosis.slotReasons[slot])}</div>
                       </div>
                     `;
                   })
@@ -344,14 +347,18 @@ export function renderAnalysisView(state) {
 
               <div class="grid-2" style="gap:8px;">
                 ${['sight', 'muzzle', 'underbarrel', 'magazine']
-                  .map(
-                    (slot) => `
-                  <div style="border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);padding:8px 10px;">
-                    <div class="label-caps">${SLOT_LABELS[slot]}</div>
-                    <div style="font-size:12px;font-weight:600;margin-top:2px;color:var(--text-primary);">${esc(meta.recommendedSummary[slot])}</div>
+                  .map((slot) => {
+                    const matchedAtt = communityLoadout?.[slot] ?? null;
+                    return `
+                  <div style="border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-surface);padding:9px 10px;display:flex;align-items:center;gap:10px;">
+                    ${renderThumb(matchedAtt?.imageUrl ?? null, matchedAtt?.name ?? meta.recommendedSummary[slot], slot, 'thumb-sm')}
+                    <div style="min-width:0;flex:1;">
+                      <div class="label-caps">${SLOT_LABELS[slot]}</div>
+                      <div style="font-size:12px;font-weight:600;margin-top:2px;color:var(--text-primary);line-height:1.3;">${esc(meta.recommendedSummary[slot])}</div>
+                    </div>
                   </div>
-                `
-                  )
+                `;
+                  })
                   .join('')}
               </div>
 
@@ -592,16 +599,49 @@ export function renderAnalysisView(state) {
                   </tr>
                 </thead>
                 <tbody>
-                  ${SLOT_META_GUIDE_ROWS.map(
-                    (row) => `
+                  ${SLOT_META_GUIDE_ROWS.map((row) => {
+                    const favNames = row.favorites.split(',').map((s) => s.trim()).filter(Boolean);
+                    const slotHint = row.slot.toLowerCase().includes('optik')
+                      ? 'sight'
+                      : row.slot.toLowerCase().includes('griff')
+                        ? 'underbarrel'
+                        : 'muzzle';
+                    const favChips = favNames
+                      .map((label) => {
+                        const clean = label.toLowerCase().replace(/\([^)]*\)/g, '').trim();
+                        const tokens = clean.split(/\s+/).filter((t) => t.length >= 2);
+                        const match =
+                          dataset.attachments.find(
+                            (a) =>
+                              a.slotKey === slotHint &&
+                              (a.name.toLowerCase().includes(clean) ||
+                                (tokens.length >= 2 &&
+                                  tokens.every((t) => a.name.toLowerCase().includes(t))))
+                          ) ??
+                          dataset.attachments.find(
+                            (a) =>
+                              a.slotKey === slotHint &&
+                              tokens.length > 0 &&
+                              a.name.toLowerCase().includes(tokens[0])
+                          ) ??
+                          null;
+                        return `
+                          <span class="inline-item-chip">
+                            ${renderThumb(match?.imageUrl ?? null, label, slotHint, 'thumb-chip')}
+                            <span>${esc(label)}</span>
+                          </span>
+                        `;
+                      })
+                      .join('');
+                    return `
                     <tr>
                       <td style="font-weight:700;white-space:nowrap;" class="text-amber">${esc(row.slot)}</td>
-                      <td style="font-weight:600;color:var(--text-primary);">${esc(row.favorites)}</td>
+                      <td><div style="display:flex;flex-wrap:wrap;gap:5px;">${favChips}</div></td>
                       <td class="muted" style="line-height:1.45;">${esc(row.effectAndUse)}</td>
                       <td style="color:var(--rose-soft);line-height:1.45;">${esc(row.tradeOff)}</td>
                     </tr>
-                  `
-                  ).join('')}
+                  `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>

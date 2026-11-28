@@ -49,6 +49,10 @@ const state = {
   customPresetLabel: null,
   savedBuilds: [],
   justSavedBuild: false,
+  builderActiveSlot: 'sight',
+  builderSlotSearch: '',
+  builderSlotSort: 'level',
+  builderSlotSubFilter: 'all',
 
   analysisSlot: 'underbarrel',
   analysisFilter: 'all',
@@ -620,6 +624,26 @@ rootEl.addEventListener('click', (e) => {
     }
 
     /* ---- Builder Actions ---- */
+    case 'builder-focus-slot': {
+      const slot = target.dataset.slot;
+      if (slot && slot !== state.builderActiveSlot) {
+        state.builderActiveSlot = slot;
+        state.builderSlotSearch = '';
+        state.builderSlotSubFilter = 'all';
+        render();
+      }
+      break;
+    }
+    case 'builder-slot-subfilter': {
+      state.builderSlotSubFilter = target.dataset.subfilter;
+      render();
+      break;
+    }
+    case 'builder-slot-sort': {
+      state.builderSlotSort = target.dataset.sort;
+      render();
+      break;
+    }
     case 'builder-select-slot': {
       const slot = target.dataset.slot;
       const attId = target.dataset.attId;
@@ -788,6 +812,9 @@ rootEl.addEventListener('click', (e) => {
       }
       state.activePresetId = null;
       state.customPresetLabel = null;
+      state.builderActiveSlot = slot;
+      state.builderSlotSearch = '';
+      state.builderSlotSubFilter = 'all';
       state.activeTab = 'builder';
       showToast(`${att.name} auf ${w.name} im Builder ausgerüstet.`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -806,6 +833,14 @@ rootEl.addEventListener('input', (e) => {
   } else if (kind === 'dropdown-search') {
     state.dropdownSearch = e.target.value;
     render();
+  } else if (kind === 'builder-slot-search') {
+    state.builderSlotSearch = e.target.value;
+    render();
+    const el = document.getElementById('builder-slot-search');
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
   }
 });
 

@@ -546,6 +546,174 @@ input:focus-visible {
   padding: 4px;
 }
 
+.item-thumb.thumb-md {
+  width: 48px;
+  height: 48px;
+  padding: 5px;
+}
+
+.item-thumb.thumb-xs {
+  width: 28px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 6px;
+}
+
+.item-thumb.thumb-weapon-xs {
+  width: 46px;
+  height: 26px;
+  padding: 2px;
+  border-radius: 6px;
+}
+
+.item-thumb.thumb-chip {
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  border-radius: 5px;
+}
+
+/* ---- Gunsmith Option 1: 4-Slot Bar + Attachment Tile Grid ---- */
+.gunsmith-slots-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .gunsmith-slots-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .gunsmith-slots-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.gunsmith-slot-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.gunsmith-slot-card:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-2);
+}
+
+.gunsmith-slot-card.is-equipped {
+  border-color: rgba(245, 158, 11, 0.34);
+}
+
+.gunsmith-slot-card.is-active {
+  border-color: var(--amber);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.11), rgba(15, 23, 42, 0.98));
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+.gunsmith-slot-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.gunsmith-slot-clear {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.gunsmith-slot-clear:hover {
+  border-color: var(--border-rose);
+  background: var(--rose-bg);
+  color: var(--rose-light);
+}
+
+.gunsmith-panel {
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-amber);
+  background: var(--bg-surface);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gunsmith-tiles-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+@media (min-width: 640px) {
+  .gunsmith-tiles-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 1024px) {
+  .gunsmith-tiles-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.gunsmith-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease, transform 0.1s ease;
+}
+
+.gunsmith-tile:hover {
+  border-color: var(--border-amber);
+  background: rgba(30, 41, 59, 0.85);
+}
+
+.gunsmith-tile.is-selected {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.13);
+  box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.inline-item-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-inset);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 /* ---- Weapon Banner Header ---- */
 .weapon-banner {
   display: flex;
