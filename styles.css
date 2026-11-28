@@ -872,7 +872,7 @@ input:focus-visible {
 .stats-bars-grid {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 12px 28px;
+  gap: 10px 14px;
   margin-top: 12px;
 }
 
@@ -880,6 +880,172 @@ input:focus-visible {
   .stats-bars-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+/* ---- Dual-Layer Bidirectional Hover Diff Visualization ---- */
+.swap-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-amber);
+  background: linear-gradient(90deg, rgba(245, 158, 11, 0.1), rgba(15, 23, 42, 0.92));
+}
+
+.swap-pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.swap-arrow {
+  color: var(--amber-light);
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.diff-stat-card {
+  border-radius: var(--radius-md);
+  border: 1px solid rgba(51, 65, 85, 0.55);
+  background: rgba(8, 15, 31, 0.72);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition: opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.diff-stat-card.is-gain {
+  border-color: var(--border-emerald);
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12), rgba(8, 15, 31, 0.88));
+}
+
+.diff-stat-card.is-loss {
+  border-color: var(--border-rose);
+  background: linear-gradient(180deg, rgba(244, 63, 94, 0.12), rgba(8, 15, 31, 0.88));
+}
+
+.diff-stat-card.is-unchanged {
+  opacity: 0.46;
+}
+
+.diff-stat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.diff-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.diff-old-val {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: rgba(148, 163, 184, 0.55);
+  font-size: 11px;
+}
+
+.diff-track {
+  position: relative;
+  height: 10px;
+  width: 100%;
+  border-radius: 999px;
+  background: #162033;
+  overflow: hidden;
+  border: 1px solid rgba(51, 65, 85, 0.5);
+}
+
+.diff-center-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: rgba(148, 163, 184, 0.55);
+  z-index: 4;
+}
+
+.diff-bar-current {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  transition: left 0.16s ease, width 0.16s ease;
+}
+
+.diff-bar-current.is-pos {
+  background: rgba(16, 185, 129, 0.55);
+}
+
+.diff-bar-current.is-neg {
+  background: rgba(244, 63, 94, 0.55);
+}
+
+.diff-bar-delta {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+}
+
+.diff-bar-delta.is-gain {
+  background: repeating-linear-gradient(
+    -45deg,
+    #34d399,
+    #34d399 4px,
+    #10b981 4px,
+    #10b981 8px
+  );
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.65);
+}
+
+.diff-bar-delta.is-loss {
+  background: repeating-linear-gradient(
+    -45deg,
+    #fb7185,
+    #fb7185 4px,
+    #f43f5e 4px,
+    #f43f5e 8px
+  );
+  box-shadow: 0 0 10px rgba(251, 113, 133, 0.65);
+}
+
+.diff-cursor {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  transform: translateX(-50%);
+  background: #f8fafc;
+  z-index: 5;
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+}
+
+.diff-axis-legend {
+  display: flex;
+  justify-content: space-between;
+  font-size: 9px;
+  color: var(--text-faint);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  margin-top: -3px;
 }
 
 /* ---- Grids ---- */

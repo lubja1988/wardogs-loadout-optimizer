@@ -23,6 +23,11 @@ const SORT_MODES = [
   { id: 'price', label: 'Preis' },
 ];
 
+function clampBarPos(goodnessPct) {
+  // Maps -50%..+50% goodness onto 2%..98% of bar width, with 0% baseline at 50%
+  return Math.max(2, Math.min(98, 50 + goodnessPct));
+}
+
 export function renderStatDeltaBar({
   label,
   pct,
@@ -30,33 +35,92 @@ export function renderStatDeltaBar({
   lowerIsBetter,
   subValue,
   previewSubValue,
+  gainWord = 'besser',
+  lossWord = 'schlechter',
+  isHoveringAny = false,
 }) {
-  const shown = previewPct !== undefined && previewPct !== null ? previewPct : pct;
-  const rounded = Math.round(shown * 10) / 10;
-  const diff = previewPct !== undefined && previewPct !== null ? previewPct - pct : 0;
-  const isImproved = lowerIsBetter ? rounded < -0.05 : rounded > 0.05;
-  const isWorse = lowerIsBetter ? rounded > 0.05 : rounded < -0.05;
-  const widthPct = Math.min(100, Math.abs(rounded) * 2);
-  const displaySub = previewSubValue ?? subValue;
+  const curVal = Math.round(pct * 10) / 10;
+  const hasPreview = previewPct !== undefined && previewPct !== null;
+  const nextVal = hasPreview ? Math.round(previewPct * 10) / 10 : curVal;
+
+  // Convert raw % into "goodness" where POSITIVE is ALWAYS better (right of center)
+  const curGood = lowerIsBetter ? -curVal : curVal;
+  const nextGood = lowerIsBetter ? -nextVal : nextVal;
+  const deltaGood = Math.round((nextGood - curGood) * 10) / 10;
+  const hasChange = hasPreview && Math.abs(deltaGood) >= 0.1;
+
+  const curPos = clampBarPos(curGood);
+  const nextPos = clampBarPos(nextGood);
+
+  const curLeft = Math.min(50, curPos);
+  const curWidth = Math.abs(curPos - 50);
+
+  const deltaLeft = Math.min(curPos, nextPos);
+  const deltaWidth = Math.max(hasChange ? 1.5 : 0, Math.abs(nextPos - curPos));
+
+  const cardStateClass = hasChange
+    ? deltaGood > 0
+      ? 'is-gain'
+      : 'is-loss'
+    : isHoveringAny
+      ? 'is-unchanged'
+      : '';
+
+  const curColorClass =
+    curGood > 0.05 ? 'text-emerald' : curGood < -0.05 ? 'text-rose' : 'muted';
+  const nextColorClass =
+    nextGood > 0.05 ? 'text-emerald' : nextGood < -0.05 ? 'text-rose' : '';
+
+  const absDeltaStr = Number.isInteger(Math.abs(deltaGood))
+    ? String(Math.abs(deltaGood))
+    : Math.abs(deltaGood).toFixed(1).replace('.', ',');
+
+  const deltaBadgeHtml = hasChange
+    ? `<span class="badge badge-mono ${deltaGood > 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:1px 6px;">${deltaGood > 0 ? '▲' : '▼'} ${absDeltaStr}% ${deltaGood > 0 ? gainWord : lossWord}</span>`
+    : isHoveringAny
+      ? `<span class="faint" style="font-size:10px;">unverändert</span>`
+      : '';
 
   return `
-    <div class="stat-row">
-      <div class="stat-row-head">
-        <span class="muted">${esc(label)}</span>
-        <div style="display:flex;align-items:center;gap:6px;" class="font-mono">
-          ${displaySub ? `<span class="muted" style="font-size:11px;">${esc(displaySub)}</span>` : ''}
-          <span class="${isImproved ? 'text-emerald' : isWorse ? 'text-rose' : ''}" style="font-weight:700;">
-            ${esc(formatPct(rounded))}
-          </span>
+    <div class="diff-stat-card ${cardStateClass}">
+      <div class="diff-stat-head">
+        <span style="font-weight:600;color:${hasChange ? 'var(--text-primary)' : 'var(--text-secondary)'};">${esc(label)}</span>
+        <div class="diff-values">
           ${
-            previewPct !== undefined && previewPct !== null && Math.abs(diff) >= 0.1
-              ? `<span class="badge badge-mono ${(lowerIsBetter ? diff < 0 : diff > 0) ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:1px 5px;">${esc(formatPct(diff))}</span>`
-              : ''
+            hasChange
+              ? `
+                <span class="diff-old-val">${subValue ? `${esc(subValue)} (${esc(formatPct(curVal))})` : esc(formatPct(curVal))}</span>
+                <span class="text-amber" style="font-weight:700;">→</span>
+                <strong class="${nextColorClass}">${previewSubValue ? `${esc(previewSubValue)} (${esc(formatPct(nextVal))})` : esc(formatPct(nextVal))}</strong>
+                ${deltaBadgeHtml}
+              `
+              : `
+                ${subValue ? `<span class="muted" style="font-size:11px;">${esc(subValue)}</span>` : ''}
+                <strong class="${curColorClass}">${esc(formatPct(curVal))}</strong>
+                ${deltaBadgeHtml}
+              `
           }
         </div>
       </div>
-      <div class="stat-track">
-        <div class="stat-fill ${isImproved ? 'fill-emerald' : isWorse ? 'fill-rose' : 'fill-slate'}" style="width:${rounded === 0 ? 0 : Math.max(6, widthPct)}%"></div>
+
+      <div class="diff-track" aria-hidden="true">
+        <div class="diff-center-tick"></div>
+        ${
+          curWidth > 0.2
+            ? `<div class="diff-bar-current ${curGood >= 0 ? 'is-pos' : 'is-neg'}" style="left:${curLeft}%;width:${curWidth}%;"></div>`
+            : ''
+        }
+        ${
+          hasChange
+            ? `<div class="diff-bar-delta ${deltaGood > 0 ? 'is-gain' : 'is-loss'}" style="left:${deltaLeft}%;width:${deltaWidth}%;"></div>
+               <div class="diff-cursor" style="left:${curPos}%;"></div>`
+            : ''
+        }
+      </div>
+      <div class="diff-axis-legend" aria-hidden="true">
+        <span>← Schlechter</span>
+        <span>Basis 0%</span>
+        <span>Besser →</span>
       </div>
     </div>
   `;
@@ -67,10 +131,42 @@ export function renderStickyStatsInner({
   effectiveStats,
   previewStats,
   hoveredOption,
+  currentSlotAttachment = null,
   hasAnyEquippedMod,
 }) {
+  const isHovering = Boolean(previewStats && hoveredOption);
   const shown = previewStats ?? effectiveStats;
   const priceDiff = previewStats ? previewStats.totalPrice - effectiveStats.totalPrice : 0;
+  const weightDiff = previewStats ? previewStats.totalWeight - effectiveStats.totalWeight : 0;
+  const magDiff = previewStats ? previewStats.magazineCapacity - effectiveStats.magazineCapacity : 0;
+
+  // Count gains vs losses across all 6 stats for instant 1-glance verdict
+  let gains = 0;
+  let losses = 0;
+  if (previewStats) {
+    const checks = [
+      { cur: -effectiveStats.verticalRecoilPct, next: -previewStats.verticalRecoilPct },
+      { cur: -effectiveStats.horizontalRecoilPct, next: -previewStats.horizontalRecoilPct },
+      { cur: -effectiveStats.adsTimePct, next: -previewStats.adsTimePct },
+      { cur: -effectiveStats.spreadPct, next: -previewStats.spreadPct },
+      { cur: effectiveStats.equipSpeedPct, next: previewStats.equipSpeedPct },
+      { cur: -effectiveStats.swayPct, next: -previewStats.swayPct },
+    ];
+    for (const c of checks) {
+      if (c.next - c.cur >= 0.1) gains += 1;
+      else if (c.next - c.cur <= -0.1) losses += 1;
+    }
+  }
+
+  const equipChanged =
+    isHovering && Math.abs(previewStats.equipSpeedPct - effectiveStats.equipSpeedPct) >= 0.1;
+  const swayChanged =
+    isHovering && Math.abs(previewStats.swayPct - effectiveStats.swayPct) >= 0.1;
+
+  const slotTitle =
+    SLOT_CARDS.find((s) => s.key === hoveredOption?.slot)?.title ?? 'Slot';
+  const curName = currentSlotAttachment?.name ?? 'Werkstandard';
+  const nextName = hoveredOption?.attachment?.name ?? 'Werkstandard';
 
   return `
     <div class="sticky-stats-top">
@@ -87,46 +183,80 @@ export function renderStickyStatsInner({
         <div style="display:flex;align-items:center;gap:6px;" class="font-mono">
           <span class="muted" style="font-family:var(--font-sans);">Mag:</span>
           <strong>${shown.magazineCapacity}</strong>
+          ${
+            previewStats && magDiff !== 0
+              ? `<span class="badge badge-mono ${magDiff > 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:1px 5px;">${magDiff > 0 ? '+' : ''}${magDiff}</span>`
+              : ''
+          }
           <span class="faint">·</span>
           <span>${shown.zoom ? `${shown.zoom}x` : 'Kimme & Korn'}</span>
           ${shown.isSuppressed ? `<span class="badge badge-emerald" style="font-size:10px;padding:1px 6px;">Leise</span>` : ''}
         </div>
-        <div class="font-mono muted" style="font-size:11px;">${esc(formatWeight(shown.totalWeight))}</div>
+        <div style="display:flex;align-items:center;gap:6px;" class="font-mono muted">
+          <span style="font-size:11px;">${esc(formatWeight(shown.totalWeight))}</span>
+          ${
+            previewStats && Math.abs(weightDiff) >= 0.01
+              ? `<span class="badge badge-mono ${weightDiff < 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:1px 5px;">${weightDiff > 0 ? '+' : ''}${weightDiff.toFixed(2).replace('.', ',')} kg</span>`
+              : ''
+          }
+        </div>
       </div>
 
       <div>
         ${
-          previewStats && hoveredOption
-            ? `
-              <span class="badge badge-amber" style="max-width:300px;padding:3px 9px 3px 4px;">
-                ${renderThumb(
-                  hoveredOption.attachment?.imageUrl ?? null,
-                  hoveredOption.attachment?.name ?? 'Basis',
-                  hoveredOption.slot,
-                  'thumb-chip'
-                )}
-                <span class="truncate">Vorschau: ${esc(hoveredOption.attachment?.name ?? 'Basis / Kein Mod')}</span>
-              </span>
-            `
-            : hasAnyEquippedMod
-              ? `<button type="button" class="btn btn-secondary btn-sm" data-action="builder-reset">${icon('rotateCcw', 12)} <span>Auf Basis leeren</span></button>`
+          !isHovering && hasAnyEquippedMod
+            ? `<button type="button" class="btn btn-secondary btn-sm" data-action="builder-reset">${icon('rotateCcw', 12)} <span>Auf Basis leeren</span></button>`
+            : isHovering
+              ? `<span class="font-mono" style="font-size:11px;display:inline-flex;gap:6px;">
+                  ${gains > 0 ? `<span class="badge badge-emerald">▲ ${gains} besser</span>` : ''}
+                  ${losses > 0 ? `<span class="badge badge-rose">▼ ${losses} schlechter</span>` : ''}
+                  ${gains === 0 && losses === 0 ? `<span class="badge badge-neutral">Keine Stat-Änderung</span>` : ''}
+                </span>`
               : ''
         }
       </div>
     </div>
 
+    ${
+      isHovering
+        ? `
+      <div class="swap-banner">
+        <div class="swap-pair">
+          <span class="label-caps text-amber">${esc(slotTitle)}-Tausch:</span>
+          <span class="inline-item-chip" style="opacity:0.8;">
+            ${renderThumb(currentSlotAttachment?.imageUrl ?? null, curName, hoveredOption.slot, 'thumb-chip')}
+            <span class="truncate" style="max-width:170px;">${esc(curName)}</span>
+          </span>
+          <span class="swap-arrow">⇄</span>
+          <span class="inline-item-chip" style="border-color:var(--border-amber);background:var(--amber-bg);">
+            ${renderThumb(hoveredOption.attachment?.imageUrl ?? null, nextName, hoveredOption.slot, 'thumb-chip')}
+            <span class="truncate" style="max-width:190px;color:var(--amber-soft);">${esc(nextName)}</span>
+          </span>
+        </div>
+        <span class="muted" style="font-size:11px;">Klick übernimmt diesen Aufsatz</span>
+      </div>
+    `
+        : ''
+    }
+
     <div class="stats-bars-grid">
       ${renderStatDeltaBar({
-        label: 'Vert. Recoil',
+        label: 'Vert. Rückstoß',
         pct: effectiveStats.verticalRecoilPct,
         previewPct: previewStats?.verticalRecoilPct,
         lowerIsBetter: true,
+        gainWord: 'weniger',
+        lossWord: 'mehr',
+        isHoveringAny: isHovering,
       })}
       ${renderStatDeltaBar({
-        label: 'Horiz. Recoil',
+        label: 'Horiz. Rückstoß',
         pct: effectiveStats.horizontalRecoilPct,
         previewPct: previewStats?.horizontalRecoilPct,
         lowerIsBetter: true,
+        gainWord: 'weniger',
+        lossWord: 'mehr',
+        isHoveringAny: isHovering,
       })}
       ${renderStatDeltaBar({
         label: weapon.adsTimeEstimated ? 'ADS-Zeit (~Basis)' : 'ADS-Zeit',
@@ -137,13 +267,45 @@ export function renderStickyStatsInner({
         previewSubValue: previewStats
           ? `${previewStats.finalAdsTime.toFixed(2).replace('.', ',')}s`
           : undefined,
+        gainWord: 'schneller',
+        lossWord: 'langsamer',
+        isHoveringAny: isHovering,
       })}
       ${renderStatDeltaBar({
         label: 'Präzision (Spread)',
         pct: effectiveStats.spreadPct,
         previewPct: previewStats?.spreadPct,
         lowerIsBetter: true,
+        gainWord: 'präziser',
+        lossWord: 'ungenauer',
+        isHoveringAny: isHovering,
       })}
+      ${
+        equipChanged
+          ? renderStatDeltaBar({
+              label: 'Equip-Tempo (Bonus-Diff)',
+              pct: effectiveStats.equipSpeedPct,
+              previewPct: previewStats?.equipSpeedPct,
+              lowerIsBetter: false,
+              gainWord: 'schneller',
+              lossWord: 'langsamer',
+              isHoveringAny: isHovering,
+            })
+          : ''
+      }
+      ${
+        swayChanged
+          ? renderStatDeltaBar({
+              label: 'Waffen-Sway (Bonus-Diff)',
+              pct: effectiveStats.swayPct,
+              previewPct: previewStats?.swayPct,
+              lowerIsBetter: true,
+              gainWord: 'ruhiger',
+              lossWord: 'unruhiger',
+              isHoveringAny: isHovering,
+            })
+          : ''
+      }
     </div>
   `;
 }

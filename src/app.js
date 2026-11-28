@@ -870,6 +870,7 @@ rootEl.addEventListener('mouseover', (e) => {
         effectiveStats: view.effectiveStats,
         previewStats,
         hoveredOption: previewStats ? { slot, attachment: att } : null,
+        currentSlotAttachment: view.effectiveLoadout[slot] ?? null,
         hasAnyEquippedMod: view.hasAnyEquippedMod,
       });
     }
