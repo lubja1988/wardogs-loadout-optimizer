@@ -1,4 +1,4 @@
-import { getAttachmentPraxisHints, getWeaponMetaGuide } from '../data/metaGuide.js?v=11';
+import { getAttachmentPraxisHints, getWeaponMetaGuide } from '../data/metaGuide.js?v=12';
 import {
   calculateAttachmentStats,
   DEFAULT_FILTERS,
@@ -6,7 +6,7 @@ import {
   formatPct,
   formatWeight,
   optimizeLoadout,
-} from './stats.js?v=11';
+} from './stats.js?v=12';
 
 function avg(values) {
   if (values.length === 0) return 0;
