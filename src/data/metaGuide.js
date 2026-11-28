@@ -469,13 +469,13 @@ export const WEAPON_META_GUIDES = {
     },
     recommendedSummary: {
       sight: '1.2x Reflex / Holographic Sight',
-      muzzle: 'Suppressor (SG/GOL Multi-Caliber) oder Ghost LITE Brake',
+      muzzle: 'SG Multi-Caliber Suppressor oder Ghost LITE Brake',
       underbarrel: 'TDG / RVG Vertical Foregrip',
       magazine: 'Super-45 30 RND oder 40 RND Drum',
     },
     preferredMatchers: {
       sight: ['id.item.eotechholosight', 'id.item.basicreddot', 'id.item.sght_038', 'holographic'],
-      muzzle: ['id.item.mzl_05', 'id.item.mzl_04', 'id.item.muzl_047', 'suppressor'],
+      muzzle: ['id.item.mzl_05', 'id.item.muzl_047', 'suppressor'],
       underbarrel: ['id.item.fgp_02', 'id.item.fgrp_006', 'tdg', 'rvg'],
       magazine: ['30 rnd', '40 rnd'],
     },
@@ -603,7 +603,7 @@ export const WEAPON_META_GUIDES = {
     },
     preferredMatchers: {
       sight: ['id.item.opt_08', 'id.item.sght_029', 'id.item.4xelcanspectr', '2.5x combat'],
-      muzzle: ['id.item.muzl_071', 'id.item.mzl_05', 'id.item.muzl_030', 'phosphate'],
+      muzzle: ['id.item.muzl_071', 'id.item.muzl_030', 'phosphate'],
       underbarrel: ['id.item.fgrp_020', 'm14 bipod'],
       magazine: ['30 rnd', '20 rnd'],
     },
