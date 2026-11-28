@@ -1,4 +1,4 @@
-import { loadIconsPack, resolveBundledIcon } from './icons.js?v=12';
+import { loadIconsPack, resolveBundledIcon } from './icons.js?v=13';
 
 export const API_BASE_URL = 'https://warpuppies.github.io/wardogs-data/v1';
 

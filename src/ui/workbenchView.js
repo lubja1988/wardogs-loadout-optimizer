@@ -2,8 +2,8 @@ import {
   getAttachmentPraxisHints,
   getWeaponMetaGuide,
   resolveCommunityMetaLoadout,
-} from '../data/metaGuide.js?v=12';
-import { diagnoseWeapon } from '../engine/diagnosis.js?v=12';
+} from '../data/metaGuide.js?v=13';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=13';
 import {
   calculateAttachmentStats,
   calculateLoadoutStats,
@@ -12,8 +12,8 @@ import {
   formatPrice,
   formatWeight,
   getAttachmentBadges,
-} from '../engine/stats.js?v=12';
-import { esc, icon, renderThumb } from './svg.js?v=12';
+} from '../engine/stats.js?v=13';
+import { esc, icon, renderThumb } from './svg.js?v=13';
 
 const SLOT_TABS = [
   { key: 'sight', title: 'Optik', emptyLabel: 'Kimme & Korn' },
@@ -95,43 +95,73 @@ function isMetaRecommendedAttachment(att, slot, meta, metaLoadout) {
   return meta.favoriteKeywords.some((kw) => lower.includes(kw.toLowerCase()));
 }
 
-function collectLivePraxisHints(weapon, loadout, meta, diag, hoveredOption) {
-  const effective = hoveredOption
-    ? { ...loadout, [hoveredOption.slot]: hoveredOption.attachment }
-    : loadout;
+function collectWeaponNotes(weapon, meta, diag) {
+  const notes = [];
+  const seen = new Set();
+  const add = (label, text, tone) => {
+    if (!text || seen.has(text)) return;
+    seen.add(text);
+    notes.push({ label, text, tone });
+  };
 
+  if (meta?.ammo?.note) {
+    add(`Munition (${meta.ammo.primary})`, meta.ammo.note, 'tip');
+  }
+  if (meta?.caution) {
+    add('Waffen-Hinweis', meta.caution, 'warning');
+  }
+  if (diag?.weaknesses?.length > 0) {
+    const topWeak = diag.weaknesses[0];
+    add(
+      'Klassen-Schwäche',
+      `${topWeak.label} (${topWeak.weaponValueLabel} vs. ${topWeak.classAvgLabel})`,
+      'info'
+    );
+  }
+  if (notes.length === 0 && meta?.highlights?.[0]) {
+    add('Stärke', meta.highlights[0], 'tip');
+  }
+  return notes.slice(0, 3);
+}
+
+function collectAttachmentHints(weapon, loadout, meta, hoveredOption) {
   const warnings = [];
   const tips = [];
   const seen = new Set();
 
-  const add = (text, tone) => {
+  const add = (attName, text, tone) => {
     if (!text || seen.has(text)) return;
     seen.add(text);
-    if (tone === 'warning') warnings.push({ text, tone });
-    else tips.push({ text, tone });
+    const entry = { attName, text, tone };
+    if (tone === 'warning') warnings.push(entry);
+    else tips.push(entry);
   };
 
+  // When hovering an attachment, show ONLY praxis hints for that hovered attachment
+  if (hoveredOption) {
+    const att = hoveredOption.attachment;
+    if (!att) return { title: null, items: [] };
+    for (const h of getAttachmentPraxisHints(att, weapon, meta)) {
+      if (h.tone === 'warning' || h.tone === 'tip' || h.tone === 'meta') {
+        add(att.name, h.text, h.tone);
+      }
+    }
+    const items = [...warnings, ...tips].slice(0, 2);
+    return { title: `Aufsatz-Hinweis · ${att.name}`, items };
+  }
+
+  // When idle, show ONLY praxis hints for currently equipped attachments
   for (const slot of ['sight', 'muzzle', 'underbarrel', 'magazine']) {
-    const att = effective[slot];
+    const att = loadout[slot];
     if (!att) continue;
     for (const h of getAttachmentPraxisHints(att, weapon, meta)) {
-      if (h.tone === 'warning') add(h.text, 'warning');
-      else if (h.tone === 'tip') add(h.text, 'tip');
+      if (h.tone === 'warning' || h.tone === 'tip') {
+        add(att.name, h.text, h.tone);
+      }
     }
   }
-
-  if (meta?.caution) add(meta.caution, 'warning');
-  if (diag?.weaknesses?.length > 0) {
-    const topWeak = diag.weaknesses[0];
-    add(
-      `Klassen-Schwäche: ${topWeak.label} (${topWeak.weaponValueLabel} vs. ${topWeak.classAvgLabel})`,
-      'info'
-    );
-  }
-  if (meta?.ammo?.note) add(`Munition (${meta.ammo.primary}): ${meta.ammo.note}`, 'tip');
-  else if (meta?.highlights?.[0]) add(meta.highlights[0], 'tip');
-
-  return [...warnings, ...tips].slice(0, 3);
+  const items = [...warnings, ...tips].slice(0, 2);
+  return { title: 'Aktive Aufsätze', items };
 }
 
 export function renderCoreStatRow({
@@ -306,8 +336,7 @@ export function renderWorkbenchInspector({
   }
 
   const meta = getWeaponMetaGuide(weapon);
-  const diag = allWeapons ? diagnoseWeapon(weapon, allWeapons) : null;
-  const liveHints = collectLivePraxisHints(weapon, effectiveLoadout, meta, diag, hoveredOption);
+  const attHints = collectAttachmentHints(weapon, effectiveLoadout, meta, hoveredOption);
 
   return `
     <!-- 1. Risk per Death (Primary WARDOGS Economic Signal) -->
@@ -450,20 +479,25 @@ export function renderWorkbenchInspector({
       })}
     </div>
 
-    <!-- 4. Contextual Live Praxis-Hinweise (Max 3 sharp points for THIS weapon + loadout) -->
+    <!-- 4. Attachment-Only Praxis Hints (Strictly for hovered or equipped attachments) -->
     ${
-      liveHints.length > 0
+      attHints.items.length > 0
         ? `
       <div class="inspector-hints">
-        ${liveHints
+        <div class="label-caps ${isHovering ? 'text-amber' : 'faint'}" style="font-size:9px;">
+          ${esc(attHints.title)}
+        </div>
+        ${attHints.items
           .map((h) => {
-            const ic = h.tone === 'warning' ? 'alert' : h.tone === 'tip' ? 'sparkles' : 'info';
+            const ic =
+              h.tone === 'warning' ? 'alert' : h.tone === 'meta' ? 'star' : 'sparkles';
             const cls =
-              h.tone === 'warning' ? 'is-warn' : h.tone === 'tip' ? 'is-tip' : 'is-info';
+              h.tone === 'warning' ? 'is-warn' : h.tone === 'meta' ? 'is-meta' : 'is-tip';
+            const prefix = !isHovering && h.attName ? `<strong>${esc(h.attName)}:</strong> ` : '';
             return `
               <div class="inspector-hint-item ${cls}">
                 <span class="inspector-hint-icon">${icon(ic, 12)}</span>
-                <span>${esc(h.text)}</span>
+                <span>${prefix}${esc(h.text)}</span>
               </div>
             `;
           })
@@ -834,6 +868,28 @@ export function renderWorkbenchView(state) {
             }
           </div>
         </div>
+
+        ${(() => {
+          const weaponNotes = collectWeaponNotes(weapon, meta, diag);
+          if (weaponNotes.length === 0) return '';
+          return `
+            <div class="wb-weapon-notes">
+              ${weaponNotes
+                .map((n) => {
+                  const ic = n.tone === 'warning' ? 'alert' : n.tone === 'tip' ? 'sparkles' : 'info';
+                  const cls =
+                    n.tone === 'warning' ? 'is-warn' : n.tone === 'tip' ? 'is-tip' : 'is-info';
+                  return `
+                    <div class="wb-weapon-note ${cls}">
+                      <span class="inspector-hint-icon">${icon(ic, 12)}</span>
+                      <span><strong>${esc(n.label)}:</strong> ${esc(n.text)}</span>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>
+          `;
+        })()}
 
         ${
           !weapon.unableToEquipAttachments
