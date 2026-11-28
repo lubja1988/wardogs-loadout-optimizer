@@ -1,8 +1,8 @@
 import {
   applyLocalIconsToDataset,
-  buildLocalIconIndex,
-  loadDefaultIconPack,
+  indexLocalIconFiles,
   resolveLocalIcon,
+  revokeLocalIcons,
 } from './data/icons.js';
 import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js';
 import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js';
@@ -330,7 +330,7 @@ function render() {
       ${renderLocalDataModal({
         open: view.localModalOpen,
         error: view.localModalError,
-        localIconsCount: view.localIcons ? view.localIcons.size : 0,
+        localIconsCount: view.localIcons ? view.localIcons.fileCount : 0,
         localIconsMatched: view.localIconsMatched,
       })}
     </div>
@@ -342,12 +342,7 @@ async function refreshLive(isManual = false) {
   state.error = null;
   render();
   try {
-    const [ds] = await Promise.all([
-      fetchLiveDataset(),
-      state.localIcons ? Promise.resolve() : loadDefaultIconPack().then((pack) => {
-        if (pack && !state.localIcons) state.localIcons = pack;
-      }),
-    ]);
+    const ds = await fetchLiveDataset();
     state.rawDataset = ds;
     syncDerivedDataset();
     if (isManual) {
@@ -768,12 +763,13 @@ jsonFileInput.addEventListener('change', async (e) => {
 folderFileInput.addEventListener('change', (e) => {
   const files = e.target.files;
   if (!files || files.length === 0) return;
-  const idx = buildLocalIconIndex(files);
-  if (idx.size === 0) {
+  const idx = indexLocalIconFiles(files);
+  if (idx.fileCount === 0) {
     state.localModalError = 'Keine PNG/WebP/JPG-Dateien im Ordner gefunden.';
     render();
     return;
   }
+  revokeLocalIcons(state.localIcons);
   state.localIcons = idx;
   state.localModalError = null;
   state.localModalOpen = false;
