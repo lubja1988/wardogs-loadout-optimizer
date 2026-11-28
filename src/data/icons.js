@@ -28,7 +28,7 @@ export function loadIconsPack() {
       packPromise = Promise.resolve();
       return packPromise;
     }
-    packPromise = fetch('./icons-pack.json')
+    packPromise = fetch('./icons-pack.json?v=11')
       .then(async (res) => {
         if (!res.ok) return;
         const data = await res.json();
