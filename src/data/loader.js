@@ -364,6 +364,24 @@ export function parseDataset(raw, source) {
     attById.set(idLower, parsed);
   }
 
+  // Share resolved icon across attachments with identical names (e.g. QD-5 Suppressor MUZL_065 -> MUZL_058)
+  const iconByAttName = new Map();
+  for (const att of attachments) {
+    if (att.imageUrl) {
+      const key = `${att.type}:${att.name.toLowerCase()}`;
+      if (!iconByAttName.has(key)) iconByAttName.set(key, { icon: att.icon, imageUrl: att.imageUrl });
+    }
+  }
+  for (const att of attachments) {
+    if (!att.imageUrl) {
+      const shared = iconByAttName.get(`${att.type}:${att.name.toLowerCase()}`);
+      if (shared) {
+        att.icon = att.icon ?? shared.icon;
+        att.imageUrl = shared.imageUrl;
+      }
+    }
+  }
+
   const compatMap = parseCompatibilityCsv(raw.compatibilityCsv);
   const equippableMuzzles = attachments.filter(
     (a) => a.type === 'Muzzle' && a.isEquippable && !PLACEHOLDER_MUZZLE_IDS.has(a.idLower)

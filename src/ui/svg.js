@@ -66,7 +66,16 @@ export function renderThumb(imageUrl, alt, fallbackKind, sizeClass = 'thumb-slot
       : fallbackKind === 'muzzle' || fallbackKind === 'underbarrel'
         ? 'wrench'
         : 'package';
-  const iconSize = sizeClass === 'thumb-weapon-lg' ? 28 : sizeClass === 'thumb-sm' ? 16 : 20;
+  const iconSize =
+    sizeClass === 'thumb-weapon-lg'
+      ? 28
+      : sizeClass === 'thumb-chip'
+        ? 12
+        : sizeClass === 'thumb-xs' || sizeClass === 'thumb-weapon-xs'
+          ? 14
+          : sizeClass === 'thumb-sm'
+            ? 16
+            : 20;
 
   if (imageUrl) {
     return `<div class="item-thumb ${sizeClass}"><img src="${esc(imageUrl)}" alt="${esc(alt)}" loading="lazy" /></div>`;

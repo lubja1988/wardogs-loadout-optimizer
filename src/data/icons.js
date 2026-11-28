@@ -55,7 +55,28 @@ export function resolveBundledIcon(iconPath) {
   }
   const slashIdx = norm.lastIndexOf('/');
   const baseName = slashIdx === -1 ? norm : norm.slice(slashIdx + 1);
-  return byName.get(baseName) ?? null;
+  if (byName.has(baseName)) return byName.get(baseName);
+
+  // Alias rescue: e.g. t_ui_muzl_037 -> t_ui_vendor_muzl_037, *_mzl_04_* -> t_ui_vendor_muzl_004
+  const muzzleNum = baseName.match(/mu?zl[_-]?(\d+)/i);
+  if (muzzleNum) {
+    const padded = muzzleNum[1].padStart(3, '0');
+    const hit =
+      byName.get(`t_ui_vendor_muzl_${padded}`) ??
+      byName.get(`t_ui_weapons_muzl_${padded}`) ??
+      byName.get(`t_ui_vendor_mzl_${padded}`);
+    if (hit) return hit;
+  }
+
+  const sightNum = baseName.match(/sght[_-]?(\d+)/i);
+  if (sightNum) {
+    const padded = sightNum[1].padStart(3, '0');
+    const hit =
+      byName.get(`t_ui_vendor_sght_${padded}`) ?? byName.get(`t_ui_weapons_sght_${padded}`);
+    if (hit) return hit;
+  }
+
+  return null;
 }
 
 export function indexLocalIconFiles(files) {

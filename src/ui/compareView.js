@@ -237,7 +237,18 @@ export function renderCompareView(state) {
             <thead>
               <tr>
                 <th>Kennzahl</th>
-                ${compared.map((w) => `<th class="font-display" style="font-size:14px;color:var(--text-primary);">${esc(w.name)}</th>`).join('')}
+                ${compared
+                  .map(
+                    (w) => `
+                  <th class="font-display" style="font-size:14px;color:var(--text-primary);">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      ${renderThumb(w.imageUrl, w.name, 'weapon', 'thumb-weapon-xs')}
+                      <span>${esc(w.name)}</span>
+                    </div>
+                  </th>
+                `
+                  )
+                  .join('')}
               </tr>
             </thead>
             <tbody>
@@ -462,7 +473,18 @@ export function renderCompareView(state) {
             <thead>
               <tr>
                 <th>Modifikator</th>
-                ${comparedAtts.map((a) => `<th class="font-display" style="font-size:14px;color:var(--text-primary);">${esc(a.name)}</th>`).join('')}
+                ${comparedAtts
+                  .map(
+                    (a) => `
+                  <th class="font-display" style="font-size:14px;color:var(--text-primary);">
+                    <div style="display:flex;align-items:center;gap:8px;">
+                      ${renderThumb(a.imageUrl, a.name, compareAttSlot, 'thumb-xs')}
+                      <span>${esc(a.name)}</span>
+                    </div>
+                  </th>
+                `
+                  )
+                  .join('')}
               </tr>
             </thead>
             <tbody>
@@ -532,10 +554,13 @@ export function renderCompareView(state) {
       activeWeapon && effectiveStats
         ? `
           <div class="card" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;">
-            <div style="font-size:12px;" class="muted">
-              Aktuelles Builder-Setup: <strong style="color:var(--text-primary);">${esc(activeWeapon.name)}</strong>
-              ${activePresetName ? `<span class="badge badge-amber" style="margin-left:6px;font-size:10px;">${esc(activePresetName)}</span>` : ''}
-              <span class="font-mono" style="margin-left:8px;">($${effectiveStats.totalPrice.toLocaleString('de-DE')})</span>
+            <div style="display:flex;align-items:center;gap:10px;font-size:12px;" class="muted">
+              ${renderThumb(activeWeapon.imageUrl, activeWeapon.name, 'weapon', 'thumb-weapon-xs')}
+              <div>
+                Aktuelles Builder-Setup: <strong style="color:var(--text-primary);">${esc(activeWeapon.name)}</strong>
+                ${activePresetName ? `<span class="badge badge-amber" style="margin-left:6px;font-size:10px;">${esc(activePresetName)}</span>` : ''}
+                <span class="font-mono" style="margin-left:8px;">($${effectiveStats.totalPrice.toLocaleString('de-DE')})</span>
+              </div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" data-action="save-current-build">
               ${icon('plus', 13)}
@@ -563,9 +588,12 @@ export function renderCompareView(state) {
               <div class="card stack-md" style="justify-content:space-between;">
                 <div class="stack-sm">
                   <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-                    <div>
-                      <div class="label-caps text-amber">${esc(b.label)}${b.presetName ? ` · ${esc(b.presetName)}` : ''}</div>
-                      <div class="font-display" style="font-size:18px;font-weight:700;margin-top:2px;">${esc(b.weapon.name)}</div>
+                    <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+                      ${renderThumb(b.weapon.imageUrl, b.weapon.name, 'weapon', 'thumb-weapon-sm')}
+                      <div style="min-width:0;">
+                        <div class="label-caps text-amber truncate">${esc(b.label)}${b.presetName ? ` · ${esc(b.presetName)}` : ''}</div>
+                        <div class="font-display truncate" style="font-size:18px;font-weight:700;margin-top:2px;">${esc(b.weapon.name)}</div>
+                      </div>
                     </div>
                     <button type="button" class="btn btn-ghost btn-sm" style="padding:4px 6px;" data-action="remove-saved-build" data-pinned-at="${esc(b.pinnedAt)}" aria-label="Build entfernen">${icon('trash', 14)}</button>
                   </div>
@@ -579,11 +607,25 @@ export function renderCompareView(state) {
                     <div><div class="faint" style="font-family:var(--font-sans);font-size:10px;">Gewicht</div><strong>${esc(formatWeight(b.stats.totalWeight))}</strong></div>
                   </div>
 
-                  <div class="stack-sm" style="gap:4px;font-size:12px;">
-                    <div><span class="faint">Optik:</span> ${esc(b.loadout.sight?.name ?? 'Kimme & Korn')}</div>
-                    <div><span class="faint">Mündung:</span> ${esc(b.loadout.muzzle?.name ?? 'Standard')}</div>
-                    <div><span class="faint">Unterlauf:</span> ${esc(b.loadout.underbarrel?.name ?? 'Keiner')}</div>
-                    <div><span class="faint">Magazin:</span> ${esc(b.loadout.magazine?.name ?? 'Standard')}</div>
+                  <div class="stack-sm" style="gap:6px;font-size:12px;">
+                    ${[
+                      { key: 'sight', label: 'Optik', att: b.loadout.sight, empty: 'Kimme & Korn' },
+                      { key: 'muzzle', label: 'Mündung', att: b.loadout.muzzle, empty: 'Standard' },
+                      { key: 'underbarrel', label: 'Unterlauf', att: b.loadout.underbarrel, empty: 'Keiner' },
+                      { key: 'magazine', label: 'Magazin', att: b.loadout.magazine, empty: 'Standard' },
+                    ]
+                      .map(
+                        (row) => `
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        ${renderThumb(row.att?.imageUrl ?? null, row.att?.name ?? row.empty, row.key, 'thumb-xs')}
+                        <div class="truncate" style="min-width:0;">
+                          <span class="faint">${row.label}:</span>
+                          <span style="margin-left:4px;font-weight:${row.att ? '600' : '400'};">${esc(row.att?.name ?? row.empty)}</span>
+                        </div>
+                      </div>
+                    `
+                      )
+                      .join('')}
                   </div>
                 </div>
 

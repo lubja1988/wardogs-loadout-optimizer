@@ -1,5 +1,6 @@
 import {
   AUTO_BUILD_PRESETS,
+  calculateAttachmentStats,
   formatMoa,
   formatPct,
   formatPrice,
@@ -13,6 +14,13 @@ const SLOT_CARDS = [
   { key: 'muzzle', title: 'Mündung', emptyLabel: 'Standard-Mündung' },
   { key: 'underbarrel', title: 'Unterlauf', emptyLabel: 'Kein Griff / Bipod' },
   { key: 'magazine', title: 'Magazin', emptyLabel: 'Standard-Magazin' },
+];
+
+const SORT_MODES = [
+  { id: 'level', label: 'Freischalt-Level' },
+  { id: 'recoil', label: 'Bester Recoil' },
+  { id: 'ads', label: 'Schnellstes ADS' },
+  { id: 'price', label: 'Preis' },
 ];
 
 export function renderStatDeltaBar({
@@ -54,7 +62,13 @@ export function renderStatDeltaBar({
   `;
 }
 
-export function renderStickyStatsInner({ weapon, effectiveStats, previewStats, hoveredOption, hasAnyEquippedMod }) {
+export function renderStickyStatsInner({
+  weapon,
+  effectiveStats,
+  previewStats,
+  hoveredOption,
+  hasAnyEquippedMod,
+}) {
   const shown = previewStats ?? effectiveStats;
   const priceDiff = previewStats ? previewStats.totalPrice - effectiveStats.totalPrice : 0;
 
@@ -83,7 +97,17 @@ export function renderStickyStatsInner({ weapon, effectiveStats, previewStats, h
       <div>
         ${
           previewStats && hoveredOption
-            ? `<span class="badge badge-amber" style="max-width:260px;">${icon('eye', 13)} <span class="truncate">${esc(hoveredOption.attachment?.name ?? 'Basis / Kein Mod')}</span></span>`
+            ? `
+              <span class="badge badge-amber" style="max-width:300px;padding:3px 9px 3px 4px;">
+                ${renderThumb(
+                  hoveredOption.attachment?.imageUrl ?? null,
+                  hoveredOption.attachment?.name ?? 'Basis',
+                  hoveredOption.slot,
+                  'thumb-chip'
+                )}
+                <span class="truncate">Vorschau: ${esc(hoveredOption.attachment?.name ?? 'Basis / Kein Mod')}</span>
+              </span>
+            `
             : hasAnyEquippedMod
               ? `<button type="button" class="btn btn-secondary btn-sm" data-action="builder-reset">${icon('rotateCcw', 12)} <span>Auf Basis leeren</span></button>`
               : ''
@@ -124,6 +148,51 @@ export function renderStickyStatsInner({ weapon, effectiveStats, previewStats, h
   `;
 }
 
+function getSlotSubFilters(slotKey) {
+  if (slotKey === 'sight') {
+    return [
+      { id: 'all', label: 'Alle Optiken' },
+      { id: 'short', label: '1.2x Nah' },
+      { id: 'mid', label: '1.5x–3x Allround' },
+      { id: 'long', label: '≥ 4x Distanz' },
+    ];
+  }
+  if (slotKey === 'muzzle') {
+    return [
+      { id: 'all', label: 'Alle Mündungen' },
+      { id: 'suppressor', label: 'Schalldämpfer' },
+      { id: 'brake', label: 'Brakes & Flash Hider' },
+    ];
+  }
+  if (slotKey === 'underbarrel') {
+    return [
+      { id: 'all', label: 'Alle Unterläufe' },
+      { id: 'grip', label: 'Vordergriffe' },
+      { id: 'bipod', label: 'Bipods' },
+    ];
+  }
+  return [];
+}
+
+function matchesSubFilter(att, slotKey, subFilter) {
+  if (!att || subFilter === 'all') return true;
+  if (slotKey === 'sight') {
+    const z = att.zoom ?? 1.2;
+    if (subFilter === 'short') return z <= 1.3;
+    if (subFilter === 'mid') return z >= 1.4 && z <= 3.5;
+    if (subFilter === 'long') return z >= 4;
+  }
+  if (slotKey === 'muzzle') {
+    if (subFilter === 'suppressor') return att.isSuppressor;
+    if (subFilter === 'brake') return !att.isSuppressor;
+  }
+  if (slotKey === 'underbarrel') {
+    if (subFilter === 'grip') return att.type === 'Grip';
+    if (subFilter === 'bipod') return att.type === 'Bipod';
+  }
+  return true;
+}
+
 export function renderBuilderView(state) {
   const {
     activeWeapon: weapon,
@@ -135,10 +204,21 @@ export function renderBuilderView(state) {
     activePresetName,
     savedBuilds,
     justSavedBuild,
-    openDropdownId,
+    builderActiveSlot,
+    builderSlotSearch,
+    builderSlotSort,
+    builderSlotSubFilter,
   } = state;
 
   if (!weapon || !optimization || !effectiveLoadout || !effectiveStats) return '';
+
+  // Ensure active slot has compatible options if possible
+  const resolvedActiveSlot =
+    weapon.compatibleSlots[builderActiveSlot]?.length > 0
+      ? builderActiveSlot
+      : SLOT_CARDS.find((s) => weapon.compatibleSlots[s.key].length > 0)?.key ?? 'sight';
+
+  const activeSlotMeta = SLOT_CARDS.find((s) => s.key === resolvedActiveSlot) ?? SLOT_CARDS[0];
 
   const presetIcon = (id) => {
     if (id === 'best_overall') return 'trophy';
@@ -147,135 +227,185 @@ export function renderBuilderView(state) {
     return 'volumeX';
   };
 
-  const slotCardsHtml = SLOT_CARDS.map(({ key, title, emptyLabel }) => {
-    const active = effectiveLoadout[key];
-    const ranked = optimization.rankedOptions[key] ?? [];
+  /* ---- 1. Top 4 Compact Gunsmith Slot Cards ---- */
+  const slotBarHtml = SLOT_CARDS.map(({ key, title, emptyLabel }) => {
+    const equipped = effectiveLoadout[key];
     const compatCount = weapon.compatibleSlots[key].length;
-    const isDefaultMag = active !== null && key === 'magazine' && weapon.defaultMagazineId === active.idLower;
-    const isEquipped = active !== null && !isDefaultMag;
-    const badges = isEquipped ? getAttachmentBadges(active, weapon) : [];
-    const ddId = `builder-slot-${key}`;
-    const isOpen = openDropdownId === ddId;
-
-    const sorted = [...ranked].sort((a, b) => {
-      const aNull = a.attachment === null;
-      const bNull = b.attachment === null;
-      if (aNull !== bNull) return aNull ? -1 : 1;
-      const aDef = key === 'magazine' && a.attachment?.idLower === weapon.defaultMagazineId;
-      const bDef = key === 'magazine' && b.attachment?.idLower === weapon.defaultMagazineId;
-      if (aDef !== bDef) return aDef ? -1 : 1;
-      const aLvl = a.attachment?.unlock?.level ?? 0;
-      const bLvl = b.attachment?.unlock?.level ?? 0;
-      if (aLvl !== bLvl) return aLvl - bLvl;
-      return (a.attachment?.name ?? '').localeCompare(b.attachment?.name ?? '', 'de');
-    });
-
-    const optPrice = (att) => {
-      if (!att) return '$0';
-      if (key === 'magazine' && weapon.defaultMagazineId === att.idLower) return 'Inkl.';
-      return formatPrice(att.price, att.unlockCost);
-    };
+    const isDefaultMag =
+      equipped !== null && key === 'magazine' && weapon.defaultMagazineId === equipped.idLower;
+    const isModded = equipped !== null && !isDefaultMag;
+    const isActive = resolvedActiveSlot === key;
+    const badges = isModded ? getAttachmentBadges(equipped, weapon).slice(0, 3) : [];
 
     return `
-      <article class="card stack-md ${isEquipped ? 'is-accent-amber' : ''}" style="justify-content:space-between;">
-        <div class="stack-sm">
-          <div style="display:flex;align-items:flex-start;gap:14px;">
-            ${renderThumb(active?.imageUrl ?? null, active ? active.name : emptyLabel, key, 'thumb-slot')}
+      <div style="position:relative;display:flex;">
+        <button
+          type="button"
+          class="gunsmith-slot-card ${isActive ? 'is-active' : ''} ${isModded ? 'is-equipped' : ''}"
+          style="width:100%;"
+          ${compatCount === 0 ? 'disabled' : ''}
+          data-action="builder-focus-slot"
+          data-slot="${key}"
+        >
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-right:${isModded && key !== 'magazine' ? '26px' : '0'};">
+            <span class="label-caps ${isActive ? 'text-amber' : 'muted'}">${esc(title)}</span>
+            <span class="font-mono faint" style="font-size:10px;">
+              ${compatCount > 0 ? `${compatCount} Mods` : '—'}
+            </span>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:11px;min-width:0;">
+            ${renderThumb(equipped?.imageUrl ?? null, equipped ? equipped.name : emptyLabel, key, 'thumb-md')}
             <div style="min-width:0;flex:1;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;">
-                <span class="text-amber" style="font-weight:700;">${esc(title)}</span>
-                <span class="muted truncate">${compatCount > 0 ? `${compatCount} Aufsätze` : 'Nicht verfügbar'}</span>
+              <div class="font-display truncate" style="font-size:14px;font-weight:700;color:${isModded ? 'var(--text-primary)' : 'var(--text-muted)'};">
+                ${esc(equipped ? equipped.name : emptyLabel)}
               </div>
-              <h3 class="font-display" style="margin:4px 0 0;font-size:16px;font-weight:700;color:${isEquipped ? 'var(--text-primary)' : 'var(--text-muted)'};">
-                ${esc(active ? active.name : emptyLabel)}
-              </h3>
-              <div class="weapon-meta-line" style="margin-top:4px;font-size:11px;">
-                <span class="font-mono" style="color:var(--text-secondary);">
-                  ${esc(active ? (isDefaultMag ? 'Inklusive ($0)' : formatPrice(active.price, active.unlockCost)) : '$0')}
+              <div class="font-mono muted" style="font-size:11px;margin-top:2px;">
+                ${esc(equipped ? (isDefaultMag ? 'Inkl. ($0)' : formatPrice(equipped.price, equipped.unlockCost)) : '$0')} · ${esc(equipped ? formatWeight(equipped.weight) : '0,00 kg')}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:4px;min-height:20px;align-items:center;">
+            ${
+              badges.length > 0
+                ? badges
+                    .map(
+                      (b) =>
+                        `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:10px;padding:1px 5px;">${esc(b.label)}</span>`
+                    )
+                    .join('')
+                : `<span class="faint" style="font-size:11px;">${compatCount === 0 ? 'Nicht verfügbar' : isActive ? 'Unten auswählen ↓' : 'Klicken zum Ändern'}</span>`
+            }
+          </div>
+        </button>
+
+        ${
+          isModded && key !== 'magazine'
+            ? `<button type="button" class="gunsmith-slot-clear" data-action="builder-select-slot" data-slot="${key}" data-att-id="__null__" title="${esc(title)} entfernen" aria-label="${esc(title)} entfernen">${icon('x', 12)}</button>`
+            : ''
+        }
+      </div>
+    `;
+  }).join('');
+
+  /* ---- 2. Open Gunsmith Attachment Tile Grid for Active Slot ---- */
+  const rankedForActive = optimization.rankedOptions[resolvedActiveSlot] ?? [];
+  const activeEquipped = effectiveLoadout[resolvedActiveSlot];
+  const subFilters = getSlotSubFilters(resolvedActiveSlot);
+  const searchLower = builderSlotSearch.trim().toLowerCase();
+
+  const filteredOptions = rankedForActive.filter((opt) => {
+    const att = opt.attachment;
+    if (!att) {
+      return !searchLower && builderSlotSubFilter === 'all';
+    }
+    if (!matchesSubFilter(att, resolvedActiveSlot, builderSlotSubFilter)) return false;
+    if (searchLower && !att.name.toLowerCase().includes(searchLower)) return false;
+    return true;
+  });
+
+  const sortedOptions = [...filteredOptions].sort((a, b) => {
+    const aNull = a.attachment === null;
+    const bNull = b.attachment === null;
+    if (aNull !== bNull) return aNull ? -1 : 1;
+    if (!a.attachment || !b.attachment) return 0;
+
+    if (builderSlotSort === 'recoil') {
+      const sa = calculateAttachmentStats(a.attachment, weapon.effectiveAdsBase);
+      const sb = calculateAttachmentStats(b.attachment, weapon.effectiveAdsBase);
+      const ra = sa.verticalRecoilPct + sa.horizontalRecoilPct;
+      const rb = sb.verticalRecoilPct + sb.horizontalRecoilPct;
+      if (Math.abs(ra - rb) > 0.05) return ra - rb;
+    } else if (builderSlotSort === 'ads') {
+      const sa = calculateAttachmentStats(a.attachment, weapon.effectiveAdsBase);
+      const sb = calculateAttachmentStats(b.attachment, weapon.effectiveAdsBase);
+      if (Math.abs(sa.adsTimePct - sb.adsTimePct) > 0.05) return sa.adsTimePct - sb.adsTimePct;
+    } else if (builderSlotSort === 'price') {
+      const pa =
+        resolvedActiveSlot === 'magazine' && a.attachment.idLower === weapon.defaultMagazineId
+          ? 0
+          : a.attachment.price ?? a.attachment.unlockCost ?? 0;
+      const pb =
+        resolvedActiveSlot === 'magazine' && b.attachment.idLower === weapon.defaultMagazineId
+          ? 0
+          : b.attachment.price ?? b.attachment.unlockCost ?? 0;
+      if (pa !== pb) return pa - pb;
+    } else {
+      const aDef =
+        resolvedActiveSlot === 'magazine' && a.attachment.idLower === weapon.defaultMagazineId;
+      const bDef =
+        resolvedActiveSlot === 'magazine' && b.attachment.idLower === weapon.defaultMagazineId;
+      if (aDef !== bDef) return aDef ? -1 : 1;
+      const aLvl = a.attachment.unlock?.level ?? 0;
+      const bLvl = b.attachment.unlock?.level ?? 0;
+      if (aLvl !== bLvl) return aLvl - bLvl;
+    }
+    return a.attachment.name.localeCompare(b.attachment.name, 'de');
+  });
+
+  const optPrice = (att) => {
+    if (!att) return '$0';
+    if (resolvedActiveSlot === 'magazine' && weapon.defaultMagazineId === att.idLower) {
+      return 'Inkl. ($0)';
+    }
+    return formatPrice(att.price, att.unlockCost);
+  };
+
+  const tilesHtml = sortedOptions
+    .map((opt) => {
+      const att = opt.attachment;
+      const isSelected = (activeEquipped?.idLower ?? null) === (att?.idLower ?? null);
+      const title = att ? att.name : activeSlotMeta.emptyLabel;
+
+      return `
+        <button
+          type="button"
+          class="gunsmith-tile ${isSelected ? 'is-selected' : ''}"
+          data-action="builder-select-slot"
+          data-slot="${resolvedActiveSlot}"
+          data-att-id="${esc(att?.idLower ?? '__null__')}"
+          data-hover-slot="${resolvedActiveSlot}"
+          data-hover-att="${esc(att?.idLower ?? '__null__')}"
+        >
+          <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
+            ${renderThumb(att?.imageUrl ?? null, title, resolvedActiveSlot, 'thumb-md')}
+            <div style="min-width:0;flex:1;">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:6px;">
+                <span class="font-display" style="font-size:13px;font-weight:700;line-height:1.25;color:var(--text-primary);">
+                  ${esc(title)}
                 </span>
-                <span>·</span>
-                <span class="font-mono">${esc(active ? formatWeight(active.weight) : '0,00 kg')}</span>
                 ${
-                  active?.unlock
-                    ? `<span>·</span><span class="text-amber">${esc(active.unlock.role)} Lvl ${active.unlock.level}</span>`
+                  isSelected
+                    ? `<span class="badge badge-amber" style="font-size:10px;padding:1px 6px;flex-shrink:0;">${icon('check', 11)} Aktiv</span>`
                     : ''
                 }
               </div>
-            </div>
-          </div>
-
-          ${
-            badges.length > 0
-              ? `
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              ${badges
-                .map(
-                  (b) =>
-                    `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:11px;">${esc(b.label)}</span>`
-                )
-                .join('')}
-            </div>
-          `
-              : ''
-          }
-        </div>
-
-        <div class="divider-top">
-          <div class="muted" style="font-size:11px;margin-bottom:6px;">Aufsatz auswählen (nach Freischalt-Level)</div>
-          <div class="dropdown-wrap">
-            <button type="button" class="dropdown-trigger" ${compatCount === 0 ? 'disabled' : ''} data-action="toggle-dropdown" data-dropdown="${ddId}">
-              <span class="truncate">${esc(active ? active.name : emptyLabel)}</span>
-              ${icon('chevronDown', 15)}
-            </button>
-            ${
-              isOpen
-                ? `
-              <div class="dropdown-menu" data-hover-clear-slot="${key}">
-                <div class="dropdown-list">
-                  ${sorted
-                    .map((opt) => {
-                      const att = opt.attachment;
-                      const isSel = (active?.idLower ?? null) === (att?.idLower ?? null);
-                      return `
-                        <button type="button"
-                          class="dropdown-option ${isSel ? 'is-selected' : ''}"
-                          data-action="builder-select-slot"
-                          data-slot="${key}"
-                          data-att-id="${esc(att?.idLower ?? '__null__')}"
-                          data-hover-slot="${key}"
-                          data-hover-att="${esc(att?.idLower ?? '__null__')}"
-                        >
-                          ${renderThumb(att?.imageUrl ?? null, att?.name ?? emptyLabel, key, 'thumb-sm')}
-                          <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                              <span class="truncate" style="font-size:12px;font-weight:600;">${esc(att ? att.name : emptyLabel)}</span>
-                              <span class="font-mono muted" style="font-size:10px;flex-shrink:0;">${esc(optPrice(att))}</span>
-                            </div>
-                            ${att?.unlock ? `<div class="text-amber" style="font-size:10px;">${esc(att.unlock.role)} Lvl ${att.unlock.level}</div>` : ''}
-                            <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
-                              ${opt.badges
-                                .slice(0, 4)
-                                .map(
-                                  (b) =>
-                                    `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:10px;padding:1px 5px;">${esc(b.label)}</span>`
-                                )
-                                .join('')}
-                            </div>
-                          </div>
-                        </button>
-                      `;
-                    })
-                    .join('')}
-                </div>
+              <div class="weapon-meta-line font-mono" style="font-size:11px;margin-top:4px;">
+                <span style="color:var(--text-secondary);">${esc(optPrice(att))}</span>
+                <span>·</span>
+                <span>${esc(att ? formatWeight(att.weight) : '0,00 kg')}</span>
               </div>
-            `
-                : ''
-            }
+              ${
+                att?.unlock
+                  ? `<div class="text-amber" style="font-size:10px;margin-top:2px;">${esc(att.unlock.role)} Lvl ${att.unlock.level}</div>`
+                  : ''
+              }
+            </div>
           </div>
-        </div>
-      </article>
-    `;
-  }).join('');
+
+          <div style="display:flex;flex-wrap:wrap;gap:4px;">
+            ${opt.badges
+              .map(
+                (b) =>
+                  `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:10px;padding:1px 6px;">${esc(b.label)}</span>`
+              )
+              .join('')}
+          </div>
+        </button>
+      `;
+    })
+    .join('');
 
   return `
     <section class="builder-wrap stack-md">
@@ -361,8 +491,72 @@ export function renderBuilderView(state) {
           })}
         </div>
 
-        <!-- 4 Slot Cards -->
-        <div class="grid-2">${slotCardsHtml}</div>
+        <!-- Option 1: 4-Slot Gunsmith Bar -->
+        <div class="gunsmith-slots-grid">${slotBarHtml}</div>
+
+        <!-- Option 1: Wide Attachment Tile Grid for the Focused Slot -->
+        <div class="gunsmith-panel">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;">
+                <span class="text-amber">${icon('wrench', 15)}</span>
+                <h2 class="sub-heading">${esc(activeSlotMeta.title)} auswählen</h2>
+                <span class="badge badge-neutral badge-mono">${weapon.compatibleSlots[resolvedActiveSlot].length} kompatibel</span>
+              </div>
+              <div class="muted" style="font-size:11px;margin-top:3px;">
+                Fahre über eine Kachel für die Live-Stat-Vorschau oben – 1 Klick rüstet direkt aus.
+              </div>
+            </div>
+
+            <div class="search-box" style="width:100%;max-width:250px;">
+              <span class="search-icon">${icon('search', 14)}</span>
+              <input
+                type="text"
+                id="builder-slot-search"
+                class="search-input"
+                style="padding:7px 10px 7px 32px;font-size:12px;"
+                placeholder="${esc(activeSlotMeta.title)} filtern…"
+                value="${esc(builderSlotSearch)}"
+                data-input="builder-slot-search"
+              />
+            </div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--border-subtle);">
+            <div class="pill-group">
+              ${
+                subFilters.length > 0
+                  ? subFilters
+                      .map(
+                        (f) => `
+                      <button type="button" class="pill-btn ${builderSlotSubFilter === f.id ? 'is-active' : ''}" style="padding:5px 10px;font-size:11px;" data-action="builder-slot-subfilter" data-subfilter="${f.id}">
+                        ${esc(f.label)}
+                      </button>
+                    `
+                      )
+                      .join('')
+                  : `<span class="muted" style="font-size:11px;">Alle kompatiblen Magazine</span>`
+              }
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;">
+              <span class="faint" style="font-size:11px;">Sortieren:</span>
+              ${SORT_MODES.map(
+                (m) => `
+                <button type="button" class="pill-btn ${builderSlotSort === m.id ? 'is-active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="builder-slot-sort" data-sort="${m.id}">
+                  ${esc(m.label)}
+                </button>
+              `
+              ).join('')}
+            </div>
+          </div>
+
+          ${
+            sortedOptions.length > 0
+              ? `<div class="gunsmith-tiles-grid" data-hover-clear-slot="${resolvedActiveSlot}">${tilesHtml}</div>`
+              : `<div class="empty-box muted" style="padding:24px;font-size:12px;">Keine passenden Aufsätze für diesen Filter gefunden.</div>`
+          }
+        </div>
 
         <!-- Auto-Build Presets -->
         <div class="card stack-sm">
