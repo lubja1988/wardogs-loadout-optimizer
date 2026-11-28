@@ -40,6 +40,30 @@ const NO_GENERIC_MUZZLE_WEAPONS = new Set([
 
 const PLACEHOLDER_MUZZLE_IDS = new Set(['id.item.muzl_064']);
 
+/**
+ * Verified weapon compatibility for the 4 generic `Item.Attachment.Muzzle.Suppressor` items,
+ * since `weapon-compatibility.csv` does not include Muzzle rows.
+ * - MZL_04 (GOL Multi-Caliber, Recon): Sniper & DMR rifles
+ * - MZL_05 (SG Multi-Caliber, Medic): SMGs & Pistols
+ * - MZL_06 (12 Gauge, Support): M500 Shotgun
+ * - MZL_07 (AR Multi-Caliber, Assault): M4, T-21, Galil, FAL, M249 SAW
+ */
+const MULTI_CALIBER_SUPPRESSOR_FITS = {
+  'id.item.mzl_04': new Set(['sr_04', 'rfb', 'mk22', 'mosin', 'sks', 'sv98', 'svdm']),
+  'id.item.mzl_05': new Set([
+    'mp9',
+    'glock17',
+    'wepn_032',
+    'wepn_026',
+    'wepn_028',
+    'wepn_031',
+    'smg_03',
+    'vector',
+  ]),
+  'id.item.mzl_06': new Set(['m500']),
+  'id.item.mzl_07': new Set(['wepn_030', 'wepn_029', 'm249', 'm4', 'tar21']),
+};
+
 function getVendorPrice(item) {
   if (!item || !Array.isArray(item.vendor) || item.vendor.length === 0) return null;
   const idLower = (item.id ?? '').toLowerCase();
@@ -536,23 +560,28 @@ export function parseDataset(raw, source) {
           .filter((c) => c.startsWith('item.attachment.muzzle.'))
           .map((c) => c.slice(23));
 
+        const explicitSupFits = MULTI_CALIBER_SUPPRESSOR_FITS[m.idLower];
+        if (explicitSupFits) {
+          if (explicitSupFits.has(shortId)) matched.push(m);
+          continue;
+        }
+
         if (muzzleTags.includes(shortId)) {
           matched.push(m);
         } else if (allowGeneric) {
           if (muzzleTags.some((t) => calTokens.has(t))) {
             matched.push(m);
           } else if (muzzleTags.length === 1 && muzzleTags[0] === 'suppressor') {
+            // Fallback for any future generic multi-caliber suppressor added to the API
             const nm = m.name.toLowerCase();
             if (nm.includes('12 gauge')) {
               if (category === 'Shotgun') matched.push(m);
             } else if (nm.includes('ar multi-caliber')) {
-              if (category === 'AR' || category === 'LMG') matched.push(m);
-            } else if (
-              !weaponCalibersLower.has('50cal') &&
-              category !== 'Shotgun' &&
-              category !== 'Pistol'
-            ) {
-              matched.push(m);
+              if (category === 'AR') matched.push(m);
+            } else if (nm.includes('gol ')) {
+              if (category === 'Sniper' || category === 'DMR') matched.push(m);
+            } else if (nm.includes('sg ')) {
+              if (category === 'SMG' || category === 'Pistol') matched.push(m);
             }
           }
         }
