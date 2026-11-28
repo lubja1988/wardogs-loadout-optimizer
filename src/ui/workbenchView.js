@@ -2,8 +2,8 @@ import {
   getAttachmentPraxisHints,
   getWeaponMetaGuide,
   resolveCommunityMetaLoadout,
-} from '../data/metaGuide.js?v=11';
-import { diagnoseWeapon } from '../engine/diagnosis.js?v=11';
+} from '../data/metaGuide.js?v=12';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=12';
 import {
   calculateAttachmentStats,
   calculateLoadoutStats,
@@ -12,8 +12,8 @@ import {
   formatPrice,
   formatWeight,
   getAttachmentBadges,
-} from '../engine/stats.js?v=11';
-import { esc, icon, renderThumb } from './svg.js?v=11';
+} from '../engine/stats.js?v=12';
+import { esc, icon, renderThumb } from './svg.js?v=12';
 
 const SLOT_TABS = [
   { key: 'sight', title: 'Optik', emptyLabel: 'Kimme & Korn' },
@@ -30,17 +30,17 @@ const SORT_MODES = [
   { id: 'price', label: 'Preis' },
 ];
 
-// Calibrated to real WARDOGS full-loadout distribution (±40% keeps Grip+Brake & ADS unclipped)
-const DIFF_SCALE_MAX = 40;
-
-function clampBarPos(goodnessPct) {
-  const scaled = 50 + (goodnessPct / DIFF_SCALE_MAX) * 48;
-  return Math.max(2, Math.min(98, scaled));
-}
+// Idle shows current build vs. naked weapon (±40%); hover zooms in on Hover vs. Aktuell (±25%)
+const IDLE_SCALE_MAX = 40;
+const HOVER_SCALE_MAX = 25;
 
 function fmtAbsDelta(val) {
   const abs = Math.round(Math.abs(val) * 10) / 10;
   return Number.isInteger(abs) ? String(abs) : abs.toFixed(1).replace('.', ',');
+}
+
+function fmtSignedSec(sec) {
+  return `${Math.abs(sec).toFixed(2).replace('.', ',')}s`;
 }
 
 function getSlotSubFilters(slotKey) {
@@ -141,10 +141,12 @@ export function renderCoreStatRow({
   lowerIsBetter,
   displayValue,
   previewDisplayValue,
+  deltaBadgeText,
   isHoveringAny = false,
+  isSecondary = false,
 }) {
   const curVal = Math.round(pct * 10) / 10;
-  const hasPreview = previewPct !== undefined && previewPct !== null;
+  const hasPreview = isHoveringAny && previewPct !== undefined && previewPct !== null;
   const nextVal = hasPreview ? Math.round(previewPct * 10) / 10 : curVal;
 
   const curGood = lowerIsBetter ? -curVal : curVal;
@@ -152,74 +154,75 @@ export function renderCoreStatRow({
   const deltaGood = Math.round((nextGood - curGood) * 10) / 10;
   const hasChange = hasPreview && Math.abs(deltaGood) >= 0.1;
 
-  const curPos = clampBarPos(curGood);
-  const nextPos = clampBarPos(nextGood);
+  // On hover: center line IS the currently equipped attachment (pure Hover vs. Aktuell delta).
+  // On idle: center line IS the naked weapon (Aktuell vs. Basis).
+  const activeScore = isHoveringAny ? (hasChange ? deltaGood : 0) : curGood;
+  const scaleMax = isHoveringAny ? HOVER_SCALE_MAX : IDLE_SCALE_MAX;
 
-  const curLeft = Math.min(50, curPos);
-  const curWidth = Math.abs(curPos - 50);
+  const absRatio = Math.min(1, Math.abs(activeScore) / scaleMax);
+  const barWidth = Math.abs(activeScore) >= 0.1 ? Math.max(4, absRatio * 48) : 0;
+  const barLeft = activeScore >= 0 ? 50 : 50 - barWidth;
+  const overflowLeft = activeScore < -scaleMax;
+  const overflowRight = activeScore > scaleMax;
 
-  const deltaLeft = Math.min(curPos, nextPos);
-  const deltaWidth = Math.max(hasChange ? 2.2 : 0, Math.abs(nextPos - curPos));
-
-  const overflowLeft = Math.min(curGood, hasChange ? nextGood : curGood) < -DIFF_SCALE_MAX;
-  const overflowRight = Math.max(curGood, hasChange ? nextGood : curGood) > DIFF_SCALE_MAX;
-
-  const rowStateClass = hasChange
-    ? deltaGood > 0
-      ? 'is-gain'
-      : 'is-loss'
-    : isHoveringAny
-      ? 'is-unchanged'
+  const rowStateClass = isHoveringAny
+    ? hasChange
+      ? deltaGood > 0
+        ? 'is-gain'
+        : 'is-loss'
+      : 'is-unchanged'
+    : isSecondary && Math.abs(curGood) < 0.1
+      ? 'is-quiet'
       : '';
 
-  const shownValue = hasChange
-    ? previewDisplayValue ?? formatPct(nextVal)
-    : displayValue ?? formatPct(curVal);
+  const curLabel = displayValue ?? (Math.abs(curVal) < 0.1 ? 'Basis' : formatPct(curVal));
+  const nextLabel =
+    previewDisplayValue ?? (Math.abs(nextVal) < 0.1 ? 'Basis' : formatPct(nextVal));
+  const subValueHtml = hasChange
+    ? `<span class="diff-sub-val"><span class="faint">${esc(curLabel)}</span><span class="diff-sub-arrow">→</span><span class="${deltaGood > 0 ? 'text-emerald' : 'text-rose'}">${esc(nextLabel)}</span></span>`
+    : `<span class="diff-sub-val faint">${esc(curLabel)}</span>`;
 
-  const valueColorClass = hasChange
-    ? deltaGood > 0
-      ? 'text-emerald'
-      : 'text-rose'
-    : curGood > 0.05
-      ? 'text-emerald'
-      : curGood < -0.05
-        ? 'text-rose'
-        : 'muted';
-
-  let deltaCellHtml = '';
-  if (hasChange) {
-    deltaCellHtml = `<span class="diff-delta-pill ${deltaGood > 0 ? 'is-gain' : 'is-loss'}">${deltaGood > 0 ? '▲' : '▼'} ${fmtAbsDelta(deltaGood)}%</span>`;
-  } else if (isHoveringAny) {
-    deltaCellHtml = `<span class="faint">—</span>`;
+  let badgeHtml = '';
+  if (isHoveringAny) {
+    if (hasChange) {
+      const amount = deltaBadgeText ?? `${fmtAbsDelta(deltaGood)}%`;
+      badgeHtml = `<span class="diff-delta-pill ${deltaGood > 0 ? 'is-gain' : 'is-loss'}">${deltaGood > 0 ? '▲' : '▼'} ${esc(amount)}</span>`;
+    } else {
+      badgeHtml = `<span class="diff-equal">=</span>`;
+    }
   } else if (Math.abs(curGood) >= 0.1) {
-    deltaCellHtml = `<span class="${curGood > 0 ? 'text-emerald' : 'text-rose'}" style="opacity:0.8;">${curGood > 0 ? '+' : '−'}${fmtAbsDelta(curGood)}%</span>`;
+    badgeHtml = `<span class="diff-idle-pill ${curGood > 0 ? 'is-pos' : 'is-neg'}">${curGood > 0 ? '▲' : '▼'} ${fmtAbsDelta(curGood)}%</span>`;
   } else {
-    deltaCellHtml = `<span class="faint">0%</span>`;
+    badgeHtml = `<span class="diff-equal">Basis</span>`;
   }
 
-  return `
-    <div class="diff-row ${rowStateClass}">
-      <span class="diff-row-label" title="${esc(label)}">${esc(label)}</span>
+  const barToneClass = isHoveringAny
+    ? deltaGood > 0
+      ? 'is-hover-gain'
+      : 'is-hover-loss'
+    : curGood > 0
+      ? 'is-idle-pos'
+      : 'is-idle-neg';
 
-      <div class="diff-track" aria-hidden="true">
+  return `
+    <div class="diff-row ${rowStateClass} ${isSecondary ? 'is-secondary' : ''}">
+      <div class="diff-row-head">
+        <span class="diff-row-label" title="${esc(label)}">${esc(label)}</span>
+        ${subValueHtml}
+      </div>
+
+      <div class="diff-track ${isHoveringAny ? 'is-hover-mode' : ''}" aria-hidden="true">
         <div class="diff-center-tick"></div>
         ${
-          curWidth > 0.2
-            ? `<div class="diff-bar-current ${curGood >= 0 ? 'is-pos' : 'is-neg'}" style="left:${curLeft}%;width:${curWidth}%;"></div>`
-            : ''
-        }
-        ${
-          hasChange
-            ? `<div class="diff-bar-delta ${deltaGood > 0 ? 'is-gain' : 'is-loss'}" style="left:${deltaLeft}%;width:${deltaWidth}%;"></div>
-               <div class="diff-cursor" style="left:${curPos}%;"></div>`
+          barWidth > 0
+            ? `<div class="diff-bar-fill ${barToneClass}" style="left:${barLeft}%;width:${barWidth}%;"></div>`
             : ''
         }
         ${overflowLeft ? `<span class="diff-overflow is-left">«</span>` : ''}
         ${overflowRight ? `<span class="diff-overflow is-right">»</span>` : ''}
       </div>
 
-      <span class="diff-row-val ${valueColorClass}">${esc(shownValue)}</span>
-      <div class="diff-row-delta">${deltaCellHtml}</div>
+      <div class="diff-row-delta">${badgeHtml}</div>
     </div>
   `;
 }
@@ -245,96 +248,66 @@ export function renderWorkbenchInspector({
   const curName = currentSlotAttachment?.name ?? slotMeta.emptyLabel;
   const nextName = hoveredOption?.attachment?.name ?? slotMeta.emptyLabel;
 
-  // Secondary stats (Equip & Sway) — stay quiet unless they change!
-  const equipDeltaGood = isHovering
-    ? Math.round((previewStats.equipSpeedPct - effectiveStats.equipSpeedPct) * 10) / 10
-    : 0;
-  const swayDeltaGood = isHovering
-    ? Math.round(-(previewStats.swayPct - effectiveStats.swayPct) * 10) / 10
-    : 0;
-  const secondaryChanged = Math.abs(equipDeltaGood) >= 0.1 || Math.abs(swayDeltaGood) >= 0.1;
+  const adsDeltaSec = isHovering ? effectiveStats.finalAdsTime - previewStats.finalAdsTime : 0;
+  const adsBadgeText = Math.abs(adsDeltaSec) >= 0.01 ? fmtSignedSec(adsDeltaSec) : undefined;
 
-  // Trade-off Verdict (Gewinn vs. Kosten)
-  const statChecks = [
-    {
-      short: 'Vert. Recoil',
-      cur: -effectiveStats.verticalRecoilPct,
-      next: -(previewStats?.verticalRecoilPct ?? effectiveStats.verticalRecoilPct),
-    },
-    {
-      short: 'Horiz. Recoil',
-      cur: -effectiveStats.horizontalRecoilPct,
-      next: -(previewStats?.horizontalRecoilPct ?? effectiveStats.horizontalRecoilPct),
-    },
-    {
-      short: 'ADS',
-      cur: -effectiveStats.adsTimePct,
-      next: -(previewStats?.adsTimePct ?? effectiveStats.adsTimePct),
-    },
-    {
-      short: 'Spread',
-      cur: -effectiveStats.spreadPct,
-      next: -(previewStats?.spreadPct ?? effectiveStats.spreadPct),
-    },
-    {
-      short: 'Equip',
-      cur: effectiveStats.equipSpeedPct,
-      next: previewStats?.equipSpeedPct ?? effectiveStats.equipSpeedPct,
-    },
-    {
-      short: 'Sway',
-      cur: -effectiveStats.swayPct,
-      next: -(previewStats?.swayPct ?? effectiveStats.swayPct),
-    },
-  ];
+  // Count how many stats improve vs. worsen on hover for a 1-glance verdict pill
+  const statDeltas = isHovering
+    ? [
+        -(previewStats.verticalRecoilPct - effectiveStats.verticalRecoilPct),
+        -(previewStats.horizontalRecoilPct - effectiveStats.horizontalRecoilPct),
+        -(previewStats.adsTimePct - effectiveStats.adsTimePct),
+        -(previewStats.spreadPct - effectiveStats.spreadPct),
+        previewStats.equipSpeedPct - effectiveStats.equipSpeedPct,
+        -(previewStats.swayPct - effectiveStats.swayPct),
+      ]
+    : [];
 
-  const gains = [];
-  const losses = [];
-  if (isHovering) {
-    for (const c of statChecks) {
-      const d = Math.round((c.next - c.cur) * 10) / 10;
-      if (d >= 0.1) gains.push(`${fmtAbsDelta(d)}% ${c.short}`);
-      else if (d <= -0.1) losses.push(`${fmtAbsDelta(d)}% ${c.short}`);
-    }
-    if (magDiff > 0) gains.push(`+${magDiff} Mag`);
-    else if (magDiff < 0) losses.push(`${magDiff} Mag`);
-    if (previewStats.isSuppressed && !effectiveStats.isSuppressed) gains.push('Leise');
-    else if (!previewStats.isSuppressed && effectiveStats.isSuppressed) losses.push('Laut');
-    if (priceDiff < 0) gains.push(`−$${Math.abs(priceDiff).toLocaleString('de-DE')}`);
-    else if (priceDiff > 0) losses.push(`+$${priceDiff.toLocaleString('de-DE')}`);
-    if (weightDiff <= -0.05) gains.push(`${weightDiff.toFixed(2).replace('.', ',')} kg`);
-    else if (weightDiff >= 0.05) losses.push(`+${weightDiff.toFixed(2).replace('.', ',')} kg`);
+  let gainCount = statDeltas.filter((d) => d >= 0.1).length;
+  let lossCount = statDeltas.filter((d) => d <= -0.1).length;
+  if (magDiff > 0) gainCount += 1;
+  else if (magDiff < 0) lossCount += 1;
+  if (isHovering && previewStats.isSuppressed !== effectiveStats.isSuppressed) {
+    if (previewStats.isSuppressed) gainCount += 1;
+    else lossCount += 1;
   }
 
-  const verdictClass = !isHovering
-    ? ''
-    : gains.length > 0 && losses.length === 0
-      ? 'is-upgrade'
-      : losses.length > 0 && gains.length === 0
-        ? 'is-downgrade'
-        : gains.length > 0 && losses.length > 0
-          ? 'is-tradeoff'
-          : '';
+  let verdictBadgeHtml = `<span class="faint" style="font-size:10px;">Hover links vergleicht</span>`;
+  if (isHovering) {
+    if (gainCount > 0 && lossCount === 0) {
+      verdictBadgeHtml = `<span class="badge badge-emerald" style="font-size:10px;padding:1px 7px;">▲ Klar besser</span>`;
+    } else if (lossCount > 0 && gainCount === 0) {
+      verdictBadgeHtml = `<span class="badge badge-rose" style="font-size:10px;padding:1px 7px;">▼ Schlechter</span>`;
+    } else if (gainCount > 0 && lossCount > 0) {
+      verdictBadgeHtml = `<span class="badge badge-amber" style="font-size:10px;padding:1px 7px;">▲ ${gainCount} · ▼ ${lossCount}</span>`;
+    } else {
+      verdictBadgeHtml = `<span class="badge badge-neutral" style="font-size:10px;padding:1px 7px;">Gleiche Stats</span>`;
+    }
+  }
 
-  const zoomChanged = isHovering && effectiveStats.zoom !== previewStats.zoom;
-  const zoomText = zoomChanged
-    ? `Zoom ${effectiveStats.zoom ? `${effectiveStats.zoom}x` : '1x'} → ${previewStats.zoom ? `${previewStats.zoom}x` : '1x'}`
-    : '';
+  // Extra non-bar swap highlights (Mag, Zoom, Schalldämpfer) shown inline when hovering
+  const swapExtras = [];
+  if (isHovering) {
+    if (magDiff !== 0) {
+      swapExtras.push(
+        `<span class="badge ${magDiff > 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:1px 6px;">${magDiff > 0 ? '+' : ''}${magDiff} Schuss</span>`
+      );
+    }
+    if (effectiveStats.zoom !== previewStats.zoom) {
+      swapExtras.push(
+        `<span class="badge badge-sky" style="font-size:10px;padding:1px 6px;">Zoom ${effectiveStats.zoom ? `${effectiveStats.zoom}x` : '1x'} → ${previewStats.zoom ? `${previewStats.zoom}x` : '1x'}</span>`
+      );
+    }
+    if (previewStats.isSuppressed !== effectiveStats.isSuppressed) {
+      swapExtras.push(
+        `<span class="badge ${previewStats.isSuppressed ? 'badge-emerald' : 'badge-neutral'}" style="font-size:10px;padding:1px 6px;">${previewStats.isSuppressed ? 'Schallgedämpft' : 'Ungedämpft'}</span>`
+      );
+    }
+  }
 
   const meta = getWeaponMetaGuide(weapon);
   const diag = allWeapons ? diagnoseWeapon(weapon, allWeapons) : null;
   const liveHints = collectLivePraxisHints(weapon, effectiveLoadout, meta, diag, hoveredOption);
-
-  const idleParts = [];
-  if (Math.abs(effectiveStats.verticalRecoilPct) >= 0.1) {
-    idleParts.push(`Vert ${formatPct(effectiveStats.verticalRecoilPct)}`);
-  }
-  if (Math.abs(effectiveStats.horizontalRecoilPct) >= 0.1) {
-    idleParts.push(`Horiz ${formatPct(effectiveStats.horizontalRecoilPct)}`);
-  }
-  if (Math.abs(effectiveStats.adsTimePct) >= 0.1) {
-    idleParts.push(`ADS ${formatPct(effectiveStats.adsTimePct)}`);
-  }
 
   return `
     <!-- 1. Risk per Death (Primary WARDOGS Economic Signal) -->
@@ -383,17 +356,15 @@ export function renderWorkbenchInspector({
     <div class="inspector-swap-box ${isHovering ? 'is-previewing' : ''}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <span class="label-caps ${isHovering ? 'text-amber' : 'faint'}" style="font-size:9px;">
-          ${isHovering ? `${esc(slotMeta.title)}-Tausch (Vorschau)` : `Aktiv in ${esc(slotMeta.title)}`}
+          ${isHovering ? `${esc(slotMeta.title)}: Hover vs. Aktuell` : `Aktiv in ${esc(slotMeta.title)}`}
         </span>
-        <span class="faint" style="font-size:10px;">
-          ${isHovering ? 'Klick = Übernehmen' : 'Hover links vergleicht'}
-        </span>
+        ${verdictBadgeHtml}
       </div>
       ${
         isHovering
           ? `
         <div class="inspector-swap-row">
-          <div class="inspector-swap-item" style="opacity:0.78;">
+          <div class="inspector-swap-item" style="opacity:0.75;">
             ${renderThumb(currentSlotAttachment?.imageUrl ?? null, curName, focusSlot, 'thumb-chip')}
             <span class="truncate" title="${esc(curName)}">${esc(curName)}</span>
           </div>
@@ -403,6 +374,7 @@ export function renderWorkbenchInspector({
             <strong class="truncate text-amber" title="${esc(nextName)}">${esc(nextName)}</strong>
           </div>
         </div>
+        ${swapExtras.length > 0 ? `<div class="inspector-swap-extras">${swapExtras.join('')}</div>` : ''}
       `
           : `
         <div class="inspector-swap-row">
@@ -415,16 +387,15 @@ export function renderWorkbenchInspector({
       }
     </div>
 
-    <!-- 3. The 4 Core Stat Rows (Always Fixed, ±40% Scale) -->
+    <!-- 3. Unified Center-Anchored Diff Bars (Hover = vs. Aktuell, Idle = vs. Basis) -->
     <div class="diff-table">
-      <div class="diff-axis-row" aria-hidden="true">
-        <span>Hauptwert</span>
+      <div class="diff-axis-row ${isHovering ? 'is-hover-mode' : ''}" aria-hidden="true">
+        <span>Wert</span>
         <div class="diff-axis-scale">
-          <span>−40%</span>
-          <span>Basis 0%</span>
-          <span>+40%</span>
+          <span class="text-rose" style="opacity:0.85;">← Schlechter</span>
+          <span class="diff-axis-center">${isHovering ? 'Aktuell' : 'Basis'}</span>
+          <span class="text-emerald" style="opacity:0.85;">Besser →</span>
         </div>
-        <span style="text-align:right;">Wert</span>
         <span style="text-align:right;">${isHovering ? 'Delta' : 'vs. Basis'}</span>
       </div>
 
@@ -451,6 +422,7 @@ export function renderWorkbenchInspector({
         previewDisplayValue: previewStats
           ? `${previewStats.finalAdsTime.toFixed(2).replace('.', ',')}s`
           : undefined,
+        deltaBadgeText: adsBadgeText,
         isHoveringAny: isHovering,
       })}
       ${renderCoreStatRow({
@@ -460,69 +432,25 @@ export function renderWorkbenchInspector({
         lowerIsBetter: true,
         isHoveringAny: isHovering,
       })}
+      ${renderCoreStatRow({
+        label: 'Equip-Tempo',
+        pct: effectiveStats.equipSpeedPct,
+        previewPct: previewStats?.equipSpeedPct,
+        lowerIsBetter: false,
+        isHoveringAny: isHovering,
+        isSecondary: true,
+      })}
+      ${renderCoreStatRow({
+        label: 'Waffen-Sway',
+        pct: effectiveStats.swayPct,
+        previewPct: previewStats?.swayPct,
+        lowerIsBetter: true,
+        isHoveringAny: isHovering,
+        isSecondary: true,
+      })}
     </div>
 
-    <!-- 4. Reserved 1-Line Secondary Strip (Equip & Sway — Quiet unless changed, Zero Layout Shift) -->
-    <div class="inspector-secondary-strip ${secondaryChanged ? 'is-active' : ''}">
-      <span class="label-caps" style="font-size:9px;flex-shrink:0;">Nebenwerte</span>
-      <div class="font-mono" style="display:flex;align-items:center;gap:10px;font-size:11px;">
-        <span>
-          Equip
-          ${
-            Math.abs(equipDeltaGood) >= 0.1
-              ? `<span class="badge badge-mono ${equipDeltaGood > 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:0 5px;margin-left:3px;">${equipDeltaGood > 0 ? '▲' : '▼'} ${fmtAbsDelta(equipDeltaGood)}%</span>`
-              : `<span class="faint">${esc(formatPct(shown.equipSpeedPct))}</span>`
-          }
-        </span>
-        <span class="faint">·</span>
-        <span>
-          Sway
-          ${
-            Math.abs(swayDeltaGood) >= 0.1
-              ? `<span class="badge badge-mono ${swayDeltaGood > 0 ? 'badge-emerald' : 'badge-rose'}" style="font-size:10px;padding:0 5px;margin-left:3px;">${swayDeltaGood > 0 ? '▲' : '▼'} ${fmtAbsDelta(swayDeltaGood)}%</span>`
-              : `<span class="faint">${esc(formatPct(shown.swayPct))}</span>`
-          }
-        </span>
-      </div>
-    </div>
-
-    <!-- 5. Fixed-Height Trade-off Summary Bar -->
-    <div class="inspector-verdict ${verdictClass}">
-      ${
-        isHovering
-          ? gains.length === 0 && losses.length === 0
-            ? `<div class="muted">${zoomText ? `${esc(zoomText)} · ` : ''}Keine Stat-Änderung gegenüber dem aktuellen Aufsatz.</div>`
-            : `
-              ${
-                gains.length > 0
-                  ? `<div class="verdict-line"><span class="verdict-tag text-emerald">Gewinn</span><span class="text-emerald truncate" style="font-weight:600;" title="${esc(gains.join(' · '))}">${esc(gains.slice(0, 4).join(' · '))}</span></div>`
-                  : ''
-              }
-              ${
-                losses.length > 0
-                  ? `<div class="verdict-line"><span class="verdict-tag text-rose">Kosten</span><span class="text-rose truncate" style="font-weight:600;" title="${esc(losses.join(' · '))}">${esc(losses.slice(0, 4).join(' · '))}</span></div>`
-                  : ''
-              }
-              ${
-                zoomText && (gains.length === 0 || losses.length === 0)
-                  ? `<div class="verdict-line"><span class="verdict-tag text-amber">Optik</span><span class="muted truncate">${esc(zoomText)}</span></div>`
-                  : ''
-              }
-            `
-          : `
-            <div class="verdict-line">
-              <span class="verdict-tag faint">Setup</span>
-              <span class="muted truncate">${
-                idleParts.length > 0
-                  ? esc(idleParts.join(' · '))
-                  : 'Werkstandard — wähle oben ein Preset oder klicke links Aufsätze'
-              }</span>
-            </div>
-          `
-      }
-    </div>
-
-    <!-- 6. Contextual Live Praxis-Hinweise (Max 3 sharp points for THIS weapon + loadout) -->
+    <!-- 4. Contextual Live Praxis-Hinweise (Max 3 sharp points for THIS weapon + loadout) -->
     ${
       liveHints.length > 0
         ? `
