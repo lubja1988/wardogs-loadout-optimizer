@@ -2,8 +2,8 @@ import {
   getAttachmentPraxisHints,
   getWeaponMetaGuide,
   resolveCommunityMetaLoadout,
-} from '../data/metaGuide.js';
-import { diagnoseWeapon } from '../engine/diagnosis.js';
+} from '../data/metaGuide.js?v=10';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=10';
 import {
   calculateAttachmentStats,
   calculateLoadoutStats,
@@ -12,8 +12,8 @@ import {
   formatPrice,
   formatWeight,
   getAttachmentBadges,
-} from '../engine/stats.js';
-import { esc, icon, renderThumb } from './svg.js';
+} from '../engine/stats.js?v=10';
+import { esc, icon, renderThumb } from './svg.js?v=10';
 
 const SLOT_TABS = [
   { key: 'sight', title: 'Optik', emptyLabel: 'Kimme & Korn' },
