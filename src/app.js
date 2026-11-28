@@ -53,6 +53,7 @@ const state = {
   builderSlotSearch: '',
   builderSlotSort: 'level',
   builderSlotSubFilter: 'all',
+  builderTileMode: 'diff',
 
   analysisSlot: 'underbarrel',
   analysisFilter: 'all',
@@ -264,7 +265,10 @@ function renderHeader(view) {
   `;
 }
 
+let lastBuilderHoverKey = null;
+
 function render() {
+  lastBuilderHoverKey = null;
   const view = getDerivedViewState();
 
   let mainContent = '';
@@ -644,6 +648,14 @@ rootEl.addEventListener('click', (e) => {
       render();
       break;
     }
+    case 'builder-tile-mode': {
+      const mode = target.dataset.mode;
+      if (mode && mode !== state.builderTileMode) {
+        state.builderTileMode = mode;
+        render();
+      }
+      break;
+    }
     case 'builder-select-slot': {
       const slot = target.dataset.slot;
       const attId = target.dataset.attId;
@@ -844,15 +856,19 @@ rootEl.addEventListener('input', (e) => {
   }
 });
 
-// Instant hover preview in Builder dropdown & Weapon Picker modal (DOM-patched, zero flicker!)
+// Instant hover preview in Builder & Weapon Picker modal (deduplicated DOM patch, zero flicker!)
 rootEl.addEventListener('mouseover', (e) => {
   const slotOpt = e.target.closest('[data-hover-slot]');
   if (slotOpt && state.activeTab === 'builder') {
+    const slot = slotOpt.dataset.hoverSlot;
+    const attId = slotOpt.dataset.hoverAtt;
+    const hoverKey = `${slot}:${attId}`;
+    if (hoverKey === lastBuilderHoverKey) return;
+    lastBuilderHoverKey = hoverKey;
+
     const view = getDerivedViewState();
     const stickyEl = document.getElementById('builder-sticky-stats');
     if (stickyEl && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
-      const slot = slotOpt.dataset.hoverSlot;
-      const attId = slotOpt.dataset.hoverAtt;
       const att =
         attId === '__null__'
           ? null
@@ -870,6 +886,7 @@ rootEl.addEventListener('mouseover', (e) => {
         effectiveStats: view.effectiveStats,
         previewStats,
         hoveredOption: previewStats ? { slot, attachment: att } : null,
+        activeSlot: slot,
         currentSlotAttachment: view.effectiveLoadout[slot] ?? null,
         hasAnyEquippedMod: view.hasAnyEquippedMod,
       });
@@ -899,15 +916,19 @@ rootEl.addEventListener('mouseover', (e) => {
 rootEl.addEventListener('mouseout', (e) => {
   const menu = e.target.closest('[data-hover-clear-slot]');
   if (menu && !menu.contains(e.relatedTarget) && state.activeTab === 'builder') {
+    lastBuilderHoverKey = null;
+    const clearSlot = menu.dataset.hoverClearSlot;
     const view = getDerivedViewState();
     const stickyEl = document.getElementById('builder-sticky-stats');
-    if (stickyEl && view.activeWeapon && view.effectiveStats) {
+    if (stickyEl && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
       stickyEl.classList.remove('is-previewing');
       stickyEl.innerHTML = renderStickyStatsInner({
         weapon: view.activeWeapon,
         effectiveStats: view.effectiveStats,
         previewStats: null,
         hoveredOption: null,
+        activeSlot: clearSlot,
+        currentSlotAttachment: view.effectiveLoadout[clearSlot] ?? null,
         hasAnyEquippedMod: view.hasAnyEquippedMod,
       });
     }
