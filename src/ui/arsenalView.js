@@ -1,8 +1,8 @@
-import { CATEGORY_ORDER } from '../data/loader.js?v=10';
-import { getWeaponMetaGuide } from '../data/metaGuide.js?v=10';
-import { diagnoseWeapon } from '../engine/diagnosis.js?v=10';
-import { formatPrice, formatWeight } from '../engine/stats.js?v=10';
-import { esc, icon, renderThumb } from './svg.js?v=10';
+import { CATEGORY_ORDER } from '../data/loader.js?v=11';
+import { getWeaponMetaGuide } from '../data/metaGuide.js?v=11';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=11';
+import { formatPrice, formatWeight } from '../engine/stats.js?v=11';
+import { esc, icon, renderThumb } from './svg.js?v=11';
 
 const SORT_OPTIONS = [
   { id: 'meta', label: 'Empfohlen (Meta)' },
