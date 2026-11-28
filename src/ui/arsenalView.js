@@ -1,8 +1,8 @@
-import { CATEGORY_ORDER } from '../data/loader.js';
-import { getWeaponMetaGuide } from '../data/metaGuide.js';
-import { diagnoseWeapon } from '../engine/diagnosis.js';
-import { formatPrice, formatWeight } from '../engine/stats.js';
-import { esc, icon, renderThumb } from './svg.js';
+import { CATEGORY_ORDER } from '../data/loader.js?v=10';
+import { getWeaponMetaGuide } from '../data/metaGuide.js?v=10';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=10';
+import { formatPrice, formatWeight } from '../engine/stats.js?v=10';
+import { esc, icon, renderThumb } from './svg.js?v=10';
 
 const SORT_OPTIONS = [
   { id: 'meta', label: 'Empfohlen (Meta)' },
@@ -36,8 +36,13 @@ function tierBadgeClass(meta, weapon) {
 }
 
 function shortTierLabel(meta) {
-  if (!meta?.tierBadge) return '';
-  return meta.tierBadge.split(' ')[0];
+  if (!meta) return '';
+  const t = (meta.tierTone || '').toLowerCase();
+  if (t === 's') return 'S-Tier';
+  if (t === 'a') return 'A-Tier';
+  if (t === 'b') return 'B-Tier';
+  if (t === 'c') return 'C-Tier';
+  return meta.tierBadge || '';
 }
 
 function computeNormalizedScores(weapons) {
