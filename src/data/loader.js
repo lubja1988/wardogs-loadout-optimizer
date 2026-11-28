@@ -332,7 +332,12 @@ export function parseDataset(raw, source) {
     const contexts = att.contexts ?? [];
     const isEquippable = contexts.includes('Item.Context.Equippable');
     const description = item?.description ?? '';
-    const { icon, imageUrl } = resolveIconField(item?.icon);
+    // Fix upstream items.json typo: Angled Tactical Foregrip (FGRP_017) mistakenly points to RVG Vertical (FGRP_006)
+    const rawIconPath =
+      idLower === 'id.item.fgrp_017' && item?.icon?.toLowerCase().includes('fgrp_006')
+        ? 'UI/Shared/Icons/Vendor/Grips/T_UI_Vendor_FGRP_017.png'
+        : item?.icon;
+    const { icon, imageUrl } = resolveIconField(rawIconPath);
     const { zoom, rangeLabel } = extractZoom(att, name);
 
     const parsed = {
