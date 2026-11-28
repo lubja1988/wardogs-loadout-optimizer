@@ -608,22 +608,25 @@ export function renderAnalysisView(state) {
                         : 'muzzle';
                     const favChips = favNames
                       .map((label) => {
-                        const clean = label.toLowerCase().replace(/\([^)]*\)/g, '').trim();
+                        const clean = label
+                          .toLowerCase()
+                          .replace(/[–—]/g, '-')
+                          .replace(/\([^)]*\)/g, '')
+                          .trim();
                         const tokens = clean.split(/\s+/).filter((t) => t.length >= 2);
                         const match =
-                          dataset.attachments.find(
-                            (a) =>
+                          dataset.attachments.find((a) => {
+                            const an = a.name.toLowerCase().replace(/[–—]/g, '-');
+                            return (
                               a.slotKey === slotHint &&
-                              (a.name.toLowerCase().includes(clean) ||
-                                (tokens.length >= 2 &&
-                                  tokens.every((t) => a.name.toLowerCase().includes(t))))
-                          ) ??
-                          dataset.attachments.find(
-                            (a) =>
-                              a.slotKey === slotHint &&
-                              tokens.length > 0 &&
-                              a.name.toLowerCase().includes(tokens[0])
-                          ) ??
+                              (an.includes(clean) ||
+                                (tokens.length >= 2 && tokens.every((t) => an.includes(t))))
+                            );
+                          }) ??
+                          dataset.attachments.find((a) => {
+                            const an = a.name.toLowerCase().replace(/[–—]/g, '-');
+                            return a.slotKey === slotHint && tokens.length > 0 && an.includes(tokens[0]);
+                          }) ??
                           null;
                         return `
                           <span class="inline-item-chip">
