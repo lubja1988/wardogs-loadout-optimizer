@@ -1,8 +1,8 @@
 import {
   applyLocalIconsToDataset,
-  indexLocalIconFiles,
+  buildLocalIconIndex,
+  loadDefaultIconPack,
   resolveLocalIcon,
-  revokeLocalIcons,
 } from './data/icons.js';
 import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js';
 import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js';
@@ -15,59 +15,52 @@ import {
   getDefaultLoadout,
   optimizeLoadout,
 } from './engine/stats.js';
-import { renderAnalysisView } from './ui/analysisView.js';
-import { renderBuilderView, renderStickyStatsInner } from './ui/builderView.js';
-import { renderCompareView } from './ui/compareView.js';
-import {
-  renderLocalDataModal,
-  renderWeaponPickerModal,
-  renderWeaponPickerPreview,
-} from './ui/modals.js';
+import { renderArsenalView } from './ui/arsenalView.js';
+import { renderCompareOverlayView } from './ui/compareOverlayView.js';
+import { renderCheatSheetModal, renderLocalDataModal } from './ui/modals.js';
 import { esc, icon } from './ui/svg.js';
+import { renderWorkbenchInspector, renderWorkbenchView } from './ui/workbenchView.js';
 
 const rootEl = document.getElementById('root');
 
 const state = {
+  // Screens: 'arsenal' (home) | 'workbench' | 'compare'
+  screen: 'arsenal',
+  previousScreen: 'arsenal',
+
   rawDataset: null,
   dataset: null,
-  localIcons: null,
-  localIconsMatched: 0,
   loading: true,
   error: null,
+  localIcons: null,
+  localIconsMatched: 0,
   toast: null,
   toastTimer: null,
 
-  activeTab: 'compare',
-  compareSubTab: 'weapons',
+  // Screen 1: Arsenal
+  arsenalCategory: 'Alle',
+  arsenalQuery: '',
+  arsenalSort: 'meta',
   compareWeaponIds: [],
-  compareAttSlot: 'muzzle',
-  compareAttIdsBySlot: {},
 
+  // Screen 2: Werkbank
   selectedWeaponId: null,
   slotOverrides: {},
-  activePresetId: null,
-  customPresetLabel: null,
-  savedBuilds: [],
-  justSavedBuild: false,
+  activePresetKey: 'stock',
+  activePresetLabel: null,
   builderActiveSlot: 'sight',
   builderSlotSearch: '',
-  builderSlotSort: 'level',
+  builderSlotSort: 'recommended',
   builderSlotSubFilter: 'all',
   builderTileMode: 'diff',
+  savedBuilds: [],
+  justSavedBuild: false,
 
-  analysisSlot: 'underbarrel',
-  analysisFilter: 'all',
-  analysisRulesExpanded: false,
+  // Screen 3: Compare
+  compareMode: 'weapons',
 
-  openDropdownId: null,
-  dropdownSearch: '',
-  dropdownCategory: 'Alle',
-
-  weaponPickerOpen: false,
-  pickerQuery: '',
-  pickerCategory: 'Alle',
-  pickerHoverId: null,
-
+  // On-Demand Modals
+  cheatSheetOpen: false,
   localModalOpen: false,
   localModalError: null,
 };
@@ -93,7 +86,7 @@ function showToast(message) {
   state.toastTimer = window.setTimeout(() => {
     state.toast = null;
     render();
-  }, 5000);
+  }, 4500);
 }
 
 function syncDerivedDataset() {
@@ -103,79 +96,62 @@ function syncDerivedDataset() {
 
   if (!dataset || dataset.weapons.length === 0) return;
 
-  // Ensure default Compare weapons (M4 + AK74)
-  if (state.compareWeaponIds.length === 0) {
-    const m4 = dataset.weapons.find((w) => w.name.toLowerCase() === 'm4');
-    const ak = dataset.weapons.find((w) => w.name.toLowerCase().includes('ak74'));
-    const picks = [];
-    if (m4) picks.push(m4.idLower);
-    if (ak && ak.idLower !== m4?.idLower) picks.push(ak.idLower);
-    for (const w of dataset.weapons) {
-      if (picks.length >= 2) break;
-      if (!picks.includes(w.idLower)) picks.push(w.idLower);
-    }
-    state.compareWeaponIds = picks;
-  }
-
-  // Ensure valid active weapon
   if (
     !state.selectedWeaponId ||
     !dataset.weapons.some((w) => w.idLower === state.selectedWeaponId)
   ) {
-    const def =
-      dataset.weapons.find((w) => w.name.toLowerCase() === 'm4' && !w.unableToEquipAttachments) ??
-      dataset.weapons.find((w) => !w.unableToEquipAttachments) ??
-      dataset.weapons[0];
-    state.selectedWeaponId = def.idLower;
+    const m4 = dataset.weapons.find((w) => w.name.toLowerCase() === 'm4');
+    state.selectedWeaponId = (m4 ?? dataset.weapons[0]).idLower;
   }
+
+  state.compareWeaponIds = state.compareWeaponIds.filter((id) =>
+    dataset.weapons.some((w) => w.idLower === id)
+  );
 }
 
 function getDerivedViewState() {
-  const dataset = state.dataset;
-  const activeWeapon =
-    dataset && state.selectedWeaponId
-      ? dataset.weapons.find((w) => w.idLower === state.selectedWeaponId) ?? null
-      : null;
+  const ds = state.dataset;
+  const activeWeapon = ds
+    ? ds.weapons.find((w) => w.idLower === state.selectedWeaponId) ?? ds.weapons[0] ?? null
+    : null;
 
   const baseOptimization = activeWeapon
-    ? optimizeLoadout(activeWeapon, DEFAULT_WEIGHTS, DEFAULT_FILTERS, 'max_net_gain')
+    ? optimizeLoadout(activeWeapon, DEFAULT_WEIGHTS, DEFAULT_FILTERS, 'weighted')
     : null;
 
   let effectiveLoadout = null;
-  let effectiveStats = null;
-  let hasAnyEquippedMod = false;
-
   if (activeWeapon) {
     const def = getDefaultLoadout(activeWeapon);
-    const pick = (slot) => {
-      if (!Object.prototype.hasOwnProperty.call(state.slotOverrides, slot)) return def[slot];
-      const ovId = state.slotOverrides[slot];
-      if (!ovId) return null;
-      return activeWeapon.compatibleSlots[slot].find((a) => a.idLower === ovId) ?? def[slot];
+    const resolveSlot = (slot) => {
+      if (slot in state.slotOverrides) {
+        const id = state.slotOverrides[slot];
+        if (!id) return null;
+        return activeWeapon.compatibleSlots[slot].find((a) => a.idLower === id) ?? null;
+      }
+      return def[slot];
     };
     effectiveLoadout = {
-      sight: pick('sight'),
-      muzzle: pick('muzzle'),
-      underbarrel: pick('underbarrel'),
-      magazine: pick('magazine'),
+      sight: resolveSlot('sight'),
+      muzzle: resolveSlot('muzzle'),
+      underbarrel: resolveSlot('underbarrel'),
+      magazine: resolveSlot('magazine'),
     };
-    effectiveStats = calculateLoadoutStats(activeWeapon, effectiveLoadout);
-    const nonDefaultMag =
-      effectiveLoadout.magazine !== null &&
-      effectiveLoadout.magazine.idLower !== activeWeapon.defaultMagazineId;
-    hasAnyEquippedMod = Boolean(
-      effectiveLoadout.sight ||
-        effectiveLoadout.muzzle ||
-        effectiveLoadout.underbarrel ||
-        nonDefaultMag
-    );
   }
 
-  const activePresetName =
-    state.customPresetLabel ??
-    (state.activePresetId
-      ? AUTO_BUILD_PRESETS.find((p) => p.id === state.activePresetId)?.label ?? null
-      : null);
+  const effectiveStats =
+    activeWeapon && effectiveLoadout
+      ? calculateLoadoutStats(activeWeapon, effectiveLoadout)
+      : null;
+
+  const hasAnyEquippedMod = Boolean(
+    activeWeapon &&
+      effectiveLoadout &&
+      (effectiveLoadout.sight !== null ||
+        effectiveLoadout.muzzle !== null ||
+        effectiveLoadout.underbarrel !== null ||
+        (effectiveLoadout.magazine !== null &&
+          effectiveLoadout.magazine.idLower !== activeWeapon.defaultMagazineId))
+  );
 
   const savedBuilds = state.localIcons
     ? state.savedBuilds.map((b) => {
@@ -205,58 +181,64 @@ function getDerivedViewState() {
     effectiveLoadout,
     effectiveStats,
     hasAnyEquippedMod,
-    activePresetName,
     savedBuilds,
   };
 }
 
 function renderHeader(view) {
-  const navItems = [
-    {
-      id: 'compare',
-      label: 'Vergleich',
-      ic: 'scale',
-      badge: view.savedBuilds.length > 0 ? String(view.savedBuilds.length) : null,
-    },
-    { id: 'builder', label: 'Loadout Builder', ic: 'sliders', badge: null },
-    { id: 'analysis', label: 'Analyse & Meta', ic: 'activity', badge: 'S3' },
-  ];
-
   return `
     <header class="site-header">
       <div class="container header-inner">
-        <div class="brand">
-          <div class="brand-mark">${icon('crosshair', 20)}</div>
-          <div>
+        <button type="button" class="brand brand-btn" data-action="go-arsenal" title="Zurück zum Arsenal">
+          <div class="brand-mark">${icon('crosshair', 19)}</div>
+          <div style="text-align:left;">
             <div class="brand-title">WARDOGS <span>Loadout Optimizer</span></div>
             <div class="brand-meta">
-              <span>Live-Spieldaten</span>
               ${
                 view.dataset
-                  ? `<span>·</span><span class="font-mono" style="color:var(--text-secondary);">Build ${esc(view.dataset.gameBuild)}</span>
+                  ? `<span class="font-mono" style="color:var(--text-secondary);">Build ${esc(view.dataset.gameBuild)}</span>
                      <span class="badge ${view.dataset.source === 'live' ? 'badge-emerald' : 'badge-sky'}" style="font-size:10px;padding:0 5px;">${view.dataset.source === 'live' ? 'Live' : 'Lokal'}</span>`
-                  : ''
+                  : `<span>Live-Spieldaten</span>`
               }
             </div>
           </div>
-        </div>
+        </button>
 
         <div class="header-controls">
-          <nav class="nav-tabs" aria-label="Hauptnavigation">
-            ${navItems
-              .map(
-                (item) => `
-              <button type="button" class="nav-tab ${view.activeTab === item.id ? 'is-active' : ''}" data-action="nav-tab" data-tab="${item.id}">
-                ${icon(item.ic, 14)}
-                <span>${esc(item.label)}</span>
-                ${item.badge ? `<span class="nav-badge ${item.id === 'analysis' ? 'is-amber' : ''}">${esc(item.badge)}</span>` : ''}
-              </button>
-            `
-              )
-              .join('')}
-          </nav>
+          ${
+            view.savedBuilds.length > 0
+              ? `
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm ${view.screen === 'compare' && view.compareMode === 'builds' ? 'is-active-header' : ''}"
+              data-action="open-compare"
+              data-compare-mode="builds"
+            >
+              ${icon('bookmark', 13)}
+              <span>Gemerkt (${view.savedBuilds.length})</span>
+            </button>
+          `
+              : ''
+          }
 
-          <button type="button" class="btn btn-icon" ${view.loading ? 'disabled' : ''} data-action="refresh-live" title="Neueste Spieldaten live von warpuppies.github.io neu laden" aria-label="Live-Spieldaten aktualisieren">
+          <button
+            type="button"
+            class="btn btn-secondary btn-sm"
+            data-action="open-cheatsheet"
+            title="Die 4 Season-3 Meta-Regeln & Slot-Favoriten"
+          >
+            ${icon('book', 13)}
+            <span>Meta-Spickzettel</span>
+          </button>
+
+          <button
+            type="button"
+            class="btn btn-icon"
+            ${view.loading ? 'disabled' : ''}
+            data-action="refresh-live"
+            title="Neueste Spieldaten live neu laden"
+            aria-label="Live-Spieldaten aktualisieren"
+          >
             ${icon('refresh', 15, view.loading ? 'spin text-amber' : '')}
           </button>
         </div>
@@ -275,33 +257,37 @@ function render() {
   if (view.loading && !view.dataset) {
     mainContent = `
       <div style="min-height:60vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;">
-        <span class="text-amber">${icon('loader', 36, 'spin')}</span>
+        <span class="text-amber">${icon('loader', 34, 'spin')}</span>
         <div>
-          <h1 class="sub-heading" style="font-size:18px;">Lade aktuelle WARDOGS-Spieldaten…</h1>
+          <h1 class="sub-heading" style="font-size:17px;">Lade aktuelle WARDOGS-Spieldaten…</h1>
           <p class="muted" style="margin:6px 0 0;font-size:12px;">
-            Live-Abruf von items.json, weapons.json, attachments.json, ammo.json &amp; weapon-compatibility.csv
+            Live-Abruf von warpuppies.github.io/wardogs-data
           </p>
         </div>
       </div>
     `;
   } else if (!view.loading && view.error && !view.dataset) {
     mainContent = `
-      <div class="card stack-md" style="max-width:520px;margin:40px auto;text-align:center;border-color:var(--border-rose);padding:30px;">
-        <div style="width:48px;height:48px;margin:0 auto;border-radius:12px;background:var(--rose-bg);color:var(--rose-light);display:flex;align-items:center;justify-content:center;">
-          ${icon('alert', 24)}
+      <div class="card stack-md" style="max-width:480px;margin:48px auto;text-align:center;border-color:var(--border-rose);padding:28px;">
+        <div style="width:44px;height:44px;margin:0 auto;border-radius:12px;background:var(--rose-bg);color:var(--rose-light);display:flex;align-items:center;justify-content:center;">
+          ${icon('alert', 22)}
         </div>
-        <h1 class="sub-heading" style="font-size:18px;">Live-Spieldaten konnten nicht geladen werden</h1>
-        <p class="muted" style="margin:0;font-size:12px;line-height:1.55;">${esc(view.error)}</p>
-        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding-top:6px;">
-          <button type="button" class="btn btn-primary" data-action="refresh-live">${icon('refresh', 14)} <span>Erneut versuchen</span></button>
-          <button type="button" class="btn btn-secondary" data-action="open-local-modal">${icon('upload', 14)} <span>Lokale JSONs laden</span></button>
+        <h1 class="sub-heading" style="font-size:17px;">Live-Spieldaten nicht erreichbar</h1>
+        <p class="muted" style="margin:0;font-size:12px;line-height:1.5;">${esc(view.error)}</p>
+        <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding-top:4px;">
+          <button type="button" class="btn btn-primary btn-sm" data-action="refresh-live">${icon('refresh', 13)} <span>Erneut versuchen</span></button>
+          <button type="button" class="btn btn-secondary btn-sm" data-action="open-local-modal">${icon('upload', 13)} <span>Lokale Dateien</span></button>
         </div>
       </div>
     `;
   } else if (view.dataset) {
-    if (view.activeTab === 'compare') mainContent = renderCompareView(view);
-    else if (view.activeTab === 'builder') mainContent = renderBuilderView(view);
-    else mainContent = renderAnalysisView(view);
+    if (view.screen === 'workbench') {
+      mainContent = renderWorkbenchView(view);
+    } else if (view.screen === 'compare') {
+      mainContent = renderCompareOverlayView(view);
+    } else {
+      mainContent = renderArsenalView(view);
+    }
   }
 
   rootEl.innerHTML = `
@@ -313,11 +299,8 @@ function render() {
           ? `
         <div class="container">
           <div class="toast-bar">
-            <span style="display:inline-flex;align-items:center;gap:8px;">
-              ${icon('checkCircle', 15)}
-              <span>${esc(view.toast)}</span>
-            </span>
-            <button type="button" class="btn btn-ghost btn-sm" style="border:none;color:var(--emerald-soft);" data-action="dismiss-toast">OK</button>
+            <span>${esc(view.toast)}</span>
+            <button type="button" style="background:none;border:none;color:inherit;padding:2px;" data-action="dismiss-toast" aria-label="Hinweis schließen">${icon('x', 14)}</button>
           </div>
         </div>
       `
@@ -330,304 +313,202 @@ function render() {
 
       <footer class="site-footer">
         <div class="container footer-inner">
-          <span>WARDOGS Loadout Optimizer · Deterministische Berechnung auf Live-Spieldaten</span>
-          <div style="display:flex;align-items:center;gap:16px;">
-            ${
-              view.dataset
-                ? `<span class="font-mono">${view.dataset.weapons.length} Waffen · ${view.dataset.attachments.length} Attachments · Build ${esc(view.dataset.gameBuild)}</span>`
-                : ''
-            }
-            <button type="button" class="btn btn-ghost btn-sm" style="border:none;padding:2px 4px;text-decoration:underline;" data-action="open-local-modal">
-              Daten &amp; Icons
+          <div>
+            Live-Spieldaten:
+            <a href="https://warpuppies.github.io/wardogs-data/" target="_blank" rel="noreferrer" style="color:var(--text-secondary);">warpuppies.github.io/wardogs-data</a>
+            · 100 % deterministische Berechnung
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;">
+            <button type="button" class="footer-link-btn" data-action="open-local-modal">
+              Lokale Dateien / Icons${view.localIconsMatched > 0 ? ` (${view.localIconsMatched})` : ''}
             </button>
           </div>
         </div>
       </footer>
 
-      ${renderWeaponPickerModal(view)}
-      ${renderLocalDataModal(view)}
+      ${renderCheatSheetModal(view.cheatSheetOpen)}
+      ${renderLocalDataModal({
+        open: view.localModalOpen,
+        error: view.localModalError,
+        localIconsCount: view.localIcons ? view.localIcons.size : 0,
+        localIconsMatched: view.localIconsMatched,
+      })}
     </div>
   `;
-
-  // Restore focus on active search input if user was typing
-  if (state.weaponPickerOpen) {
-    const input = document.getElementById('weapon-picker-search');
-    if (input && document.activeElement !== input) {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
-  } else if (state.openDropdownId) {
-    const input = rootEl.querySelector('[data-input="dropdown-search"]');
-    if (input && document.activeElement !== input) {
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    }
-  }
 }
 
-async function loadLiveData(withToast = false) {
+async function refreshLive(isManual = false) {
   state.loading = true;
   state.error = null;
   render();
   try {
-    const ds = await fetchLiveDataset();
+    const [ds] = await Promise.all([
+      fetchLiveDataset(),
+      state.localIcons ? Promise.resolve() : loadDefaultIconPack().then((pack) => {
+        if (pack && !state.localIcons) state.localIcons = pack;
+      }),
+    ]);
     state.rawDataset = ds;
     syncDerivedDataset();
-    if (withToast) {
-      showToast(
-        `Neueste Spieldaten geladen (Build ${ds.gameBuild} · ${ds.weapons.length} Waffen · ${ds.attachments.length} Attachments).`
-      );
+    if (isManual) {
+      showToast(`Live-Spieldaten aktualisiert (Build ${ds.gameBuild}, ${ds.weapons.length} Waffen).`);
     }
   } catch (err) {
-    state.error = err instanceof Error ? err.message : 'Spieldaten konnten nicht geladen werden.';
+    state.error = err instanceof Error ? err.message : 'Unbekannter Fehler beim Laden.';
   } finally {
     state.loading = false;
     render();
   }
 }
 
-/* ---- Event Delegation ---- */
-rootEl.addEventListener('click', (e) => {
-  const target = e.target.closest('[data-action], [data-stop-propagation]');
-
-  // Close open dropdown if clicking outside any dropdown-wrap
-  if (!e.target.closest('.dropdown-wrap') && state.openDropdownId) {
-    state.openDropdownId = null;
-    state.dropdownSearch = '';
-    if (!target || target.dataset.action !== 'toggle-dropdown') {
-      render();
-    }
+function applyWorkbenchPreset(presetId, weapon) {
+  if (!weapon) return;
+  if (presetId === 'stock') {
+    state.slotOverrides = {};
+    state.activePresetKey = 'stock';
+    state.activePresetLabel = 'Basis ($0)';
+    return;
   }
 
+  if (presetId === 'community_meta') {
+    const meta = getWeaponMetaGuide(weapon);
+    if (!meta) return;
+    const lo = resolveCommunityMetaLoadout(weapon, meta);
+    state.slotOverrides = {
+      sight: lo.sight?.idLower ?? null,
+      muzzle: lo.muzzle?.idLower ?? null,
+      underbarrel: lo.underbarrel?.idLower ?? null,
+      magazine: lo.magazine?.idLower ?? null,
+    };
+    state.activePresetKey = 'community_meta';
+    state.activePresetLabel = 'Season-3 Meta';
+    return;
+  }
+
+  if (presetId === 'counter') {
+    const diag = diagnoseWeapon(weapon, state.dataset.weapons);
+    const lo = diag.counterBuild.optimalLoadout;
+    state.slotOverrides = {
+      sight: lo.sight?.idLower ?? null,
+      muzzle: lo.muzzle?.idLower ?? null,
+      underbarrel: lo.underbarrel?.idLower ?? null,
+      magazine: lo.magazine?.idLower ?? null,
+    };
+    state.activePresetKey = 'counter';
+    state.activePresetLabel = 'Schwächen-Ausgleich';
+    return;
+  }
+
+  const preset = AUTO_BUILD_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return;
+  const res = optimizeLoadout(
+    weapon,
+    preset.weights,
+    { ...DEFAULT_FILTERS, ...(preset.filterPatch ?? {}) },
+    preset.mode ?? 'weighted'
+  );
+  state.slotOverrides = {
+    sight: res.optimalLoadout.sight?.idLower ?? null,
+    muzzle: res.optimalLoadout.muzzle?.idLower ?? null,
+    underbarrel: res.optimalLoadout.underbarrel?.idLower ?? null,
+    magazine: res.optimalLoadout.magazine?.idLower ?? null,
+  };
+  state.activePresetKey = preset.id;
+  state.activePresetLabel = preset.label;
+}
+
+/* ---- Global Event Delegation ---- */
+rootEl.addEventListener('click', (e) => {
+  const target = e.target.closest('[data-action]');
   if (!target) return;
-  if (target.dataset.stopPropagation === 'true' && !target.dataset.action) return;
 
   const action = target.dataset.action;
-  if (!action) return;
-
   const view = getDerivedViewState();
 
   switch (action) {
-    case 'nav-tab': {
-      state.activeTab = target.dataset.tab;
-      state.openDropdownId = null;
+    /* Navigation */
+    case 'go-arsenal': {
+      state.screen = 'arsenal';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
-    case 'refresh-live': {
-      void loadLiveData(true);
-      break;
-    }
-    case 'refresh-live-and-close': {
-      state.localModalOpen = false;
-      void loadLiveData(true);
-      break;
-    }
-    case 'dismiss-toast': {
-      state.toast = null;
+    case 'go-workbench-back': {
+      state.screen = 'workbench';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
-    case 'open-local-modal': {
-      state.localModalOpen = true;
-      state.localModalError = null;
-      render();
-      break;
-    }
-    case 'open-weapon-picker': {
-      state.weaponPickerOpen = true;
-      state.pickerQuery = '';
-      state.pickerHoverId = null;
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'close-modals': {
-      state.weaponPickerOpen = false;
-      state.localModalOpen = false;
-      state.pickerHoverId = null;
-      render();
-      break;
-    }
-    case 'trigger-local-json': {
-      jsonFileInput.click();
-      break;
-    }
-    case 'trigger-local-icons': {
-      folderFileInput.click();
-      break;
-    }
-    case 'clear-local-icons': {
-      revokeLocalIcons(state.localIcons);
-      state.localIcons = null;
-      syncDerivedDataset();
-      showToast('Lokale Icons wurden entfernt.');
-      render();
-      break;
-    }
-    case 'toggle-dropdown': {
-      const id = target.dataset.dropdown;
-      if (state.openDropdownId === id) {
-        state.openDropdownId = null;
-      } else {
-        state.openDropdownId = id;
-        state.dropdownSearch = '';
-        state.dropdownCategory = 'Alle';
-      }
-      render();
-      break;
-    }
-    case 'dropdown-category': {
-      state.dropdownCategory = target.dataset.category;
-      render();
-      break;
-    }
-
-    /* ---- Compare Actions ---- */
-    case 'compare-subtab': {
-      state.compareSubTab = target.dataset.subtab;
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'compare-set-weapon': {
-      const idx = Number(target.dataset.index);
-      const next = [...state.compareWeaponIds];
-      next[idx] = target.dataset.weaponId;
-      state.compareWeaponIds = next;
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'compare-add-weapon': {
-      if (state.compareWeaponIds.length < 3 && state.dataset) {
-        const nextW = state.dataset.weapons.find(
-          (w) => !state.compareWeaponIds.includes(w.idLower)
-        );
-        if (nextW) state.compareWeaponIds = [...state.compareWeaponIds, nextW.idLower];
-      }
-      render();
-      break;
-    }
-    case 'compare-remove-weapon': {
-      const idx = Number(target.dataset.index);
-      if (state.compareWeaponIds.length > 1) {
-        state.compareWeaponIds = state.compareWeaponIds.filter((_, i) => i !== idx);
-      }
-      render();
-      break;
-    }
-    case 'compare-att-slot': {
-      state.compareAttSlot = target.dataset.slot;
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'compare-set-att': {
-      const idx = Number(target.dataset.index);
-      const slot = state.compareAttSlot;
-      const slotList = (state.dataset?.attachments ?? [])
-        .filter((a) => a.slotKey === slot && (slot === 'magazine' || a.isEquippable))
-        .sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      const current = state.compareAttIdsBySlot[slot] ??
-        (slotList.filter((a) => a.modifiers.length > 0).length >= 2
-          ? slotList.filter((a) => a.modifiers.length > 0)
-          : slotList
-        )
-          .slice(0, 2)
-          .map((a) => a.idLower);
-      const next = [...current];
-      next[idx] = target.dataset.attId;
-      state.compareAttIdsBySlot = { ...state.compareAttIdsBySlot, [slot]: next };
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'compare-add-att': {
-      const slot = state.compareAttSlot;
-      const slotList = (state.dataset?.attachments ?? [])
-        .filter((a) => a.slotKey === slot && (slot === 'magazine' || a.isEquippable))
-        .sort((a, b) => a.name.localeCompare(b.name, 'de'));
-      const current = state.compareAttIdsBySlot[slot] ??
-        (slotList.filter((a) => a.modifiers.length > 0).length >= 2
-          ? slotList.filter((a) => a.modifiers.length > 0)
-          : slotList
-        )
-          .slice(0, 2)
-          .map((a) => a.idLower);
-      if (current.length < 3) {
-        const nextAtt = slotList.find((a) => !current.includes(a.idLower));
-        if (nextAtt) {
-          state.compareAttIdsBySlot = {
-            ...state.compareAttIdsBySlot,
-            [slot]: [...current, nextAtt.idLower],
-          };
-        }
-      }
-      render();
-      break;
-    }
-    case 'compare-remove-att': {
-      const idx = Number(target.dataset.index);
-      const slot = state.compareAttSlot;
-      const current = state.compareAttIdsBySlot[slot] ?? [];
-      if (current.length > 1) {
-        state.compareAttIdsBySlot = {
-          ...state.compareAttIdsBySlot,
-          [slot]: current.filter((_, i) => i !== idx),
-        };
-      }
-      render();
-      break;
-    }
-
-    /* ---- Navigation / Weapon Pick ---- */
-    case 'open-in-builder': {
+    case 'open-workbench': {
       const wId = target.dataset.weaponId;
       if (wId && wId !== state.selectedWeaponId) {
         state.selectedWeaponId = wId;
         state.slotOverrides = {};
-        state.activePresetId = null;
-        state.customPresetLabel = null;
+        state.activePresetKey = 'stock';
+        state.activePresetLabel = null;
+        state.builderSlotSearch = '';
+        state.builderSlotSubFilter = 'all';
       }
-      state.activeTab = 'builder';
-      state.openDropdownId = null;
+      state.screen = 'workbench';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
-    case 'open-in-analysis': {
-      const wId = target.dataset.weaponId;
-      if (wId && wId !== state.selectedWeaponId) {
-        state.selectedWeaponId = wId;
-        state.slotOverrides = {};
-        state.activePresetId = null;
-        state.customPresetLabel = null;
-      }
-      state.activeTab = 'analysis';
-      state.openDropdownId = null;
+    case 'open-compare': {
+      state.previousScreen = state.screen === 'compare' ? state.previousScreen : state.screen;
+      state.compareMode = target.dataset.compareMode || 'weapons';
+      state.screen = 'compare';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
-    case 'picker-category': {
-      state.pickerCategory = target.dataset.category;
-      render();
-      break;
-    }
-    case 'picker-select-weapon': {
-      state.selectedWeaponId = target.dataset.weaponId;
-      state.slotOverrides = {};
-      state.activePresetId = null;
-      state.customPresetLabel = null;
-      state.weaponPickerOpen = false;
-      state.pickerHoverId = null;
+    case 'compare-switch-mode': {
+      state.compareMode = target.dataset.mode || 'weapons';
       render();
       break;
     }
 
-    /* ---- Builder Actions ---- */
+    /* Arsenal Filters & Compare Selection */
+    case 'arsenal-category': {
+      state.arsenalCategory = target.dataset.category;
+      render();
+      break;
+    }
+    case 'arsenal-sort': {
+      state.arsenalSort = target.dataset.sort;
+      render();
+      break;
+    }
+    case 'arsenal-clear-filters': {
+      state.arsenalCategory = 'Alle';
+      state.arsenalQuery = '';
+      state.arsenalSort = 'meta';
+      render();
+      break;
+    }
+    case 'toggle-compare-weapon': {
+      const id = target.dataset.weaponId;
+      if (!id) break;
+      if (state.compareWeaponIds.includes(id)) {
+        state.compareWeaponIds = state.compareWeaponIds.filter((x) => x !== id);
+      } else if (state.compareWeaponIds.length < 3) {
+        state.compareWeaponIds = [...state.compareWeaponIds, id];
+      }
+      render();
+      break;
+    }
+    case 'clear-compare-weapons': {
+      state.compareWeaponIds = [];
+      render();
+      break;
+    }
+
+    /* Workbench Actions */
+    case 'wb-preset': {
+      applyWorkbenchPreset(target.dataset.preset, view.activeWeapon);
+      render();
+      break;
+    }
     case 'builder-focus-slot': {
       const slot = target.dataset.slot;
       if (slot && slot !== state.builderActiveSlot) {
@@ -663,37 +544,8 @@ rootEl.addEventListener('click', (e) => {
         ...state.slotOverrides,
         [slot]: attId === '__null__' ? null : attId,
       };
-      state.activePresetId = null;
-      state.customPresetLabel = null;
-      state.openDropdownId = null;
-      render();
-      break;
-    }
-    case 'builder-reset': {
-      state.slotOverrides = {};
-      state.activePresetId = null;
-      state.customPresetLabel = null;
-      render();
-      break;
-    }
-    case 'apply-preset': {
-      if (!view.activeWeapon) break;
-      const preset = AUTO_BUILD_PRESETS.find((p) => p.id === target.dataset.presetId);
-      if (!preset) break;
-      const res = optimizeLoadout(
-        view.activeWeapon,
-        preset.weights,
-        { ...DEFAULT_FILTERS, ...(preset.filterPatch ?? {}) },
-        preset.mode ?? 'weighted'
-      );
-      state.activePresetId = preset.id;
-      state.customPresetLabel = null;
-      state.slotOverrides = {
-        sight: res.optimalLoadout.sight?.idLower ?? null,
-        muzzle: res.optimalLoadout.muzzle?.idLower ?? null,
-        underbarrel: res.optimalLoadout.underbarrel?.idLower ?? null,
-        magazine: res.optimalLoadout.magazine?.idLower ?? null,
-      };
+      state.activePresetKey = null;
+      state.activePresetLabel = 'Eigener Build';
       render();
       break;
     }
@@ -704,7 +556,7 @@ rootEl.addEventListener('click', (e) => {
         weapon: view.activeWeapon,
         loadout: { ...view.effectiveLoadout },
         stats: { ...view.effectiveStats },
-        presetName: view.activePresetName,
+        presetName: state.activePresetLabel || 'Eigener Build',
         pinnedAt: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       };
       state.savedBuilds =
@@ -716,14 +568,7 @@ rootEl.addEventListener('click', (e) => {
       window.setTimeout(() => {
         state.justSavedBuild = false;
         render();
-      }, 1500);
-      break;
-    }
-    case 'open-builds-compare': {
-      state.compareSubTab = 'builds';
-      state.activeTab = 'compare';
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      render();
+      }, 1400);
       break;
     }
     case 'remove-saved-build': {
@@ -741,110 +586,85 @@ rootEl.addEventListener('click', (e) => {
         underbarrel: b.loadout.underbarrel?.idLower ?? null,
         magazine: b.loadout.magazine?.idLower ?? null,
       };
-      state.activePresetId = null;
-      state.customPresetLabel = b.presetName;
-      state.activeTab = 'builder';
+      state.activePresetKey = null;
+      state.activePresetLabel = b.presetName;
+      state.screen = 'workbench';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
 
-    /* ---- Analysis & Meta Actions ---- */
-    case 'analysis-slot': {
-      state.analysisSlot = target.dataset.slot;
+    /* Modals & Utilities */
+    case 'open-cheatsheet': {
+      state.cheatSheetOpen = true;
       render();
       break;
     }
-    case 'analysis-filter': {
-      state.analysisFilter = target.dataset.filter;
+    case 'close-cheatsheet': {
+      state.cheatSheetOpen = false;
       render();
       break;
     }
-    case 'toggle-meta-rules': {
-      state.analysisRulesExpanded = !state.analysisRulesExpanded;
-      render();
-      break;
-    }
-    case 'apply-counter-build': {
-      if (!state.dataset) break;
-      const w = state.dataset.weapons.find((x) => x.idLower === target.dataset.weaponId);
-      if (!w) break;
-      const diag = diagnoseWeapon(w, state.dataset.weapons);
-      const lo = diag.counterBuild.optimalLoadout;
-      state.selectedWeaponId = w.idLower;
-      state.activePresetId = null;
-      state.customPresetLabel = 'Schwächen-Ausgleich';
-      state.slotOverrides = {
-        sight: lo.sight?.idLower ?? null,
-        muzzle: lo.muzzle?.idLower ?? null,
-        underbarrel: lo.underbarrel?.idLower ?? null,
-        magazine: lo.magazine?.idLower ?? null,
-      };
-      state.activeTab = 'builder';
-      showToast(`„Schwächen-Ausgleich“ für ${w.name} im Loadout Builder übernommen.`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      render();
-      break;
-    }
-    case 'apply-community-build': {
-      if (!state.dataset) break;
-      const w = state.dataset.weapons.find((x) => x.idLower === target.dataset.weaponId);
-      if (!w) break;
-      const meta = getWeaponMetaGuide(w);
-      if (!meta) break;
-      const lo = resolveCommunityMetaLoadout(w, meta);
-      state.selectedWeaponId = w.idLower;
-      state.activePresetId = null;
-      state.customPresetLabel = 'Season 3 Community-Meta';
-      state.slotOverrides = {
-        sight: lo.sight?.idLower ?? null,
-        muzzle: lo.muzzle?.idLower ?? null,
-        underbarrel: lo.underbarrel?.idLower ?? null,
-        magazine: lo.magazine?.idLower ?? null,
-      };
-      state.activeTab = 'builder';
-      showToast(`„Season 3 Community-Meta“ für ${w.name} im Loadout Builder übernommen.`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      render();
-      break;
-    }
-    case 'equip-single-in-builder': {
-      if (!state.dataset) break;
-      const wId = target.dataset.weaponId;
-      const slot = target.dataset.slot;
-      const attId = target.dataset.attId;
-      const w = state.dataset.weapons.find((x) => x.idLower === wId);
-      const att = w?.compatibleSlots[slot]?.find((a) => a.idLower === attId);
-      if (!w || !att) break;
-      if (w.idLower !== state.selectedWeaponId) {
-        state.selectedWeaponId = w.idLower;
-        state.slotOverrides = { [slot]: att.idLower };
-      } else {
-        state.slotOverrides = { ...state.slotOverrides, [slot]: att.idLower };
+    case 'close-cheatsheet-backdrop': {
+      if (e.target === target) {
+        state.cheatSheetOpen = false;
+        render();
       }
-      state.activePresetId = null;
-      state.customPresetLabel = null;
-      state.builderActiveSlot = slot;
-      state.builderSlotSearch = '';
-      state.builderSlotSubFilter = 'all';
-      state.activeTab = 'builder';
-      showToast(`${att.name} auf ${w.name} im Builder ausgerüstet.`);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      break;
+    }
+    case 'open-local-modal': {
+      state.localModalOpen = true;
+      state.localModalError = null;
+      render();
+      break;
+    }
+    case 'close-local-modal': {
+      state.localModalOpen = false;
+      render();
+      break;
+    }
+    case 'close-local-modal-backdrop': {
+      if (e.target === target) {
+        state.localModalOpen = false;
+        render();
+      }
+      break;
+    }
+    case 'trigger-json-upload': {
+      jsonFileInput.value = '';
+      jsonFileInput.click();
+      break;
+    }
+    case 'trigger-folder-upload': {
+      folderFileInput.value = '';
+      folderFileInput.click();
+      break;
+    }
+    case 'refresh-live': {
+      refreshLive(true);
+      break;
+    }
+    case 'dismiss-toast': {
+      state.toast = null;
       render();
       break;
     }
   }
 });
 
-// Live search input updates
+// Live search inputs
 rootEl.addEventListener('input', (e) => {
   const kind = e.target.dataset?.input;
-  if (kind === 'picker-query') {
-    state.pickerQuery = e.target.value;
+  if (!kind) return;
+
+  if (kind === 'arsenal-query') {
+    state.arsenalQuery = e.target.value;
     render();
-  } else if (kind === 'dropdown-search') {
-    state.dropdownSearch = e.target.value;
-    render();
+    const el = document.getElementById('arsenal-search');
+    if (el) {
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    }
   } else if (kind === 'builder-slot-search') {
     state.builderSlotSearch = e.target.value;
     render();
@@ -856,10 +676,10 @@ rootEl.addEventListener('input', (e) => {
   }
 });
 
-// Instant hover preview in Builder & Weapon Picker modal (deduplicated DOM patch, zero flicker!)
+// Instant hover preview in Werkbank (deduplicated DOM patch, zero flicker!)
 rootEl.addEventListener('mouseover', (e) => {
   const slotOpt = e.target.closest('[data-hover-slot]');
-  if (slotOpt && state.activeTab === 'builder') {
+  if (slotOpt && state.screen === 'workbench') {
     const slot = slotOpt.dataset.hoverSlot;
     const attId = slotOpt.dataset.hoverAtt;
     const hoverKey = `${slot}:${attId}`;
@@ -868,7 +688,7 @@ rootEl.addEventListener('mouseover', (e) => {
 
     const view = getDerivedViewState();
     const stickyEl = document.getElementById('builder-sticky-stats');
-    if (stickyEl && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
+    if (stickyEl && view.dataset && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
       const att =
         attId === '__null__'
           ? null
@@ -881,68 +701,49 @@ rootEl.addEventListener('mouseover', (e) => {
           : calculateLoadoutStats(view.activeWeapon, { ...view.effectiveLoadout, [slot]: att });
 
       stickyEl.classList.toggle('is-previewing', Boolean(previewStats));
-      stickyEl.innerHTML = renderStickyStatsInner({
+      stickyEl.innerHTML = renderWorkbenchInspector({
         weapon: view.activeWeapon,
+        allWeapons: view.dataset.weapons,
+        effectiveLoadout: view.effectiveLoadout,
         effectiveStats: view.effectiveStats,
         previewStats,
         hoveredOption: previewStats ? { slot, attachment: att } : null,
         activeSlot: slot,
         currentSlotAttachment: view.effectiveLoadout[slot] ?? null,
-        hasAnyEquippedMod: view.hasAnyEquippedMod,
       });
-    }
-    return;
-  }
-
-  const pickerOpt = e.target.closest('[data-picker-hover]');
-  if (pickerOpt && state.weaponPickerOpen && state.dataset) {
-    const hoverId = pickerOpt.dataset.pickerHover;
-    if (hoverId !== state.pickerHoverId) {
-      state.pickerHoverId = hoverId;
-      const previewBox = document.getElementById('weapon-picker-preview');
-      const view = getDerivedViewState();
-      const previewW = state.dataset.weapons.find((w) => w.idLower === hoverId);
-      if (previewBox && view.activeWeapon && previewW) {
-        previewBox.innerHTML = renderWeaponPickerPreview(
-          state.dataset.weapons,
-          view.activeWeapon,
-          previewW
-        );
-      }
     }
   }
 });
 
 rootEl.addEventListener('mouseout', (e) => {
   const menu = e.target.closest('[data-hover-clear-slot]');
-  if (menu && !menu.contains(e.relatedTarget) && state.activeTab === 'builder') {
+  if (menu && !menu.contains(e.relatedTarget) && state.screen === 'workbench') {
     lastBuilderHoverKey = null;
     const clearSlot = menu.dataset.hoverClearSlot;
     const view = getDerivedViewState();
     const stickyEl = document.getElementById('builder-sticky-stats');
-    if (stickyEl && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
+    if (stickyEl && view.dataset && view.activeWeapon && view.effectiveLoadout && view.effectiveStats) {
       stickyEl.classList.remove('is-previewing');
-      stickyEl.innerHTML = renderStickyStatsInner({
+      stickyEl.innerHTML = renderWorkbenchInspector({
         weapon: view.activeWeapon,
+        allWeapons: view.dataset.weapons,
+        effectiveLoadout: view.effectiveLoadout,
         effectiveStats: view.effectiveStats,
         previewStats: null,
         hoveredOption: null,
         activeSlot: clearSlot,
         currentSlotAttachment: view.effectiveLoadout[clearSlot] ?? null,
-        hasAnyEquippedMod: view.hasAnyEquippedMod,
       });
     }
   }
 });
 
-// Close modals/dropdowns on Escape
+// Escape closes modals
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (state.weaponPickerOpen || state.localModalOpen || state.openDropdownId) {
-    state.weaponPickerOpen = false;
+  if (state.cheatSheetOpen || state.localModalOpen) {
+    state.cheatSheetOpen = false;
     state.localModalOpen = false;
-    state.openDropdownId = null;
-    state.pickerHoverId = null;
     render();
   }
 });
@@ -953,40 +754,33 @@ jsonFileInput.addEventListener('change', async (e) => {
   try {
     const ds = await loadLocalDatasetFiles(files);
     state.rawDataset = ds;
-    state.error = null;
-    state.loading = false;
-    state.localModalOpen = false;
     state.localModalError = null;
+    state.localModalOpen = false;
     syncDerivedDataset();
-    showToast(`Lokale Spieldaten geladen (Build ${ds.gameBuild}).`);
+    showToast(`Lokale Spieldaten geladen (Build ${ds.gameBuild}, ${ds.weapons.length} Waffen).`);
     render();
   } catch (err) {
-    state.localModalError =
-      err instanceof Error ? err.message : 'Dateien konnten nicht gelesen werden.';
+    state.localModalError = err instanceof Error ? err.message : 'Fehler beim Einlesen.';
     render();
-  } finally {
-    e.target.value = '';
   }
 });
 
 folderFileInput.addEventListener('change', (e) => {
   const files = e.target.files;
   if (!files || files.length === 0) return;
-  const idx = indexLocalIconFiles(files);
-  revokeLocalIcons(state.localIcons);
-  state.localIcons = idx;
-  syncDerivedDataset();
-  state.localModalOpen = false;
-  if (idx.fileCount === 0) {
-    showToast('Im gewählten Ordner wurden keine PNG/WebP/JPG-Bilder gefunden.');
-  } else {
-    showToast(
-      `${state.localIconsMatched} Waffen & Attachments aus „${idx.folderName}“ mit lokalen Icons verknüpft.`
-    );
+  const idx = buildLocalIconIndex(files);
+  if (idx.size === 0) {
+    state.localModalError = 'Keine PNG/WebP/JPG-Dateien im Ordner gefunden.';
+    render();
+    return;
   }
+  state.localIcons = idx;
+  state.localModalError = null;
+  state.localModalOpen = false;
+  syncDerivedDataset();
+  showToast(`${state.localIconsMatched} Item-Icons aus dem lokalen Ordner zugeordnet.`);
   render();
-  e.target.value = '';
 });
 
-// Initial live fetch
-void loadLiveData(false);
+// Boot
+refreshLive(false);
