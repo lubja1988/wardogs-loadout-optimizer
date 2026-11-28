@@ -3,10 +3,10 @@ import {
   indexLocalIconFiles,
   resolveLocalIcon,
   revokeLocalIcons,
-} from './data/icons.js?v=12';
-import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js?v=12';
-import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js?v=12';
-import { diagnoseWeapon } from './engine/diagnosis.js?v=12';
+} from './data/icons.js?v=13';
+import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js?v=13';
+import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js?v=13';
+import { diagnoseWeapon } from './engine/diagnosis.js?v=13';
 import {
   AUTO_BUILD_PRESETS,
   calculateLoadoutStats,
@@ -14,12 +14,12 @@ import {
   DEFAULT_WEIGHTS,
   getDefaultLoadout,
   optimizeLoadout,
-} from './engine/stats.js?v=12';
-import { renderArsenalView } from './ui/arsenalView.js?v=12';
-import { renderCompareOverlayView } from './ui/compareOverlayView.js?v=12';
-import { renderCheatSheetModal, renderLocalDataModal } from './ui/modals.js?v=12';
-import { esc, icon } from './ui/svg.js?v=12';
-import { renderWorkbenchInspector, renderWorkbenchView } from './ui/workbenchView.js?v=12';
+} from './engine/stats.js?v=13';
+import { renderArsenalView } from './ui/arsenalView.js?v=13';
+import { renderCompareOverlayView } from './ui/compareOverlayView.js?v=13';
+import { renderCheatSheetModal, renderLocalDataModal } from './ui/modals.js?v=13';
+import { esc, icon } from './ui/svg.js?v=13';
+import { renderWorkbenchInspector, renderWorkbenchView } from './ui/workbenchView.js?v=13';
 
 const rootEl = document.getElementById('root');
 
