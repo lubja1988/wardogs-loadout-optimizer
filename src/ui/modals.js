@@ -1,5 +1,5 @@
-import { SEASON_3_MECHANICS, SLOT_META_GUIDE_ROWS } from '../data/metaGuide.js?v=14';
-import { esc, icon } from './svg.js?v=14';
+import { SEASON_3_MECHANICS, SLOT_META_GUIDE_ROWS } from '../data/metaGuide.js?v=15';
+import { esc, icon } from './svg.js?v=15';
 
 export function renderCheatSheetModal(open) {
   if (!open) return '';

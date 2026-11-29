@@ -2600,26 +2600,58 @@ body.is-sheet-open {
   }
 }
 
+.wb-slot-tab-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.wb-slot-tab-body.has-clear {
+  padding-right: 22px;
+}
+
 .wb-panel-head {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wb-panel-title-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.wb-panel-controls {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  justify-content: flex-end;
-}
-
 .wb-slot-search-wrap {
   width: 100%;
-  max-width: 210px;
+}
+
+@media (min-width: 640px) {
+  .wb-panel-head {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .wb-panel-title-row {
+    display: contents;
+  }
+
+  .wb-panel-title-row > div:first-child {
+    order: 1;
+  }
+
+  .wb-slot-search-wrap {
+    order: 2;
+    max-width: 220px;
+    margin-left: auto;
+  }
+
+  .wb-panel-title-row .segmented-mini {
+    order: 3;
+  }
 }
 
 .wb-filter-row {
@@ -2627,8 +2659,8 @@ body.is-sheet-open {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 10px;
+  gap: 10px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border-subtle);
 }
 
@@ -2636,7 +2668,42 @@ body.is-sheet-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
+}
+
+.gunsmith-tile-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.gunsmith-tile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px 8px;
+}
+
+.gunsmith-tile-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.gunsmith-tile-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.gunsmith-tile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .gunsmith-tile.is-previewed {
@@ -2647,8 +2714,12 @@ body.is-sheet-open {
 
 .wb-mobile-touch-hint {
   font-size: 11px;
-  line-height: 1.35;
-  padding: 2px 2px 4px;
+  line-height: 1.4;
+  padding: 2px 2px 2px;
+}
+
+.show-xxs {
+  display: none;
 }
 
 /* ---- Sticky Bottom Build Bar (Mobile / Tablet < 1080px) ---- */
@@ -2661,8 +2732,8 @@ body.is-sheet-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+  padding: 11px 16px calc(11px + env(safe-area-inset-bottom, 0px));
   background: rgba(8, 15, 31, 0.96);
   border-top: 1px solid var(--border-amber);
   backdrop-filter: blur(14px);
@@ -2673,7 +2744,7 @@ body.is-sheet-open {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 3px;
   min-width: 0;
   flex: 1;
   background: transparent;
@@ -2687,7 +2758,7 @@ body.is-sheet-open {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 11px;
   color: var(--text-secondary);
 }
@@ -2695,11 +2766,11 @@ body.is-sheet-open {
 .wb-mobile-stats-btn {
   flex-shrink: 0;
   min-height: 40px;
-  padding: 8px 14px;
+  padding: 8px 15px;
 }
 
 .builder-wrap.has-mobile-bar {
-  padding-bottom: 84px;
+  padding-bottom: 94px;
 }
 
 /* ---- Bottom-Sheet Preview & Stats Drawer ---- */
@@ -2717,7 +2788,7 @@ body.is-sheet-open {
 .wb-sheet {
   width: 100%;
   max-width: 560px;
-  max-height: 88dvh;
+  max-height: 90dvh;
   background: var(--bg-surface);
   border-top: 1px solid var(--border-amber);
   border-left: 1px solid var(--border-subtle);
@@ -2742,11 +2813,11 @@ body.is-sheet-open {
 }
 
 .wb-sheet-handle {
-  width: 38px;
+  width: 40px;
   height: 4px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.35);
-  margin: 8px auto 2px;
+  margin: 10px auto 4px;
   flex-shrink: 0;
 }
 
@@ -2754,26 +2825,44 @@ body.is-sheet-open {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 14px 10px;
+  gap: 12px;
+  padding: 8px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
 
 .wb-sheet-body {
-  padding: 12px 14px;
+  padding: 16px;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+}
+
+.wb-sheet-body .diff-table {
+  gap: 8px;
+}
+
+.wb-sheet-body .diff-row {
+  padding: 8px 9px;
+}
+
+.wb-sheet-body .inspector-hints {
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.wb-sheet-body .inspector-hint-item {
+  padding: 10px 12px;
+  line-height: 1.48;
 }
 
 .wb-sheet-actions {
   display: grid;
   grid-template-columns: 1fr 1.5fr;
-  gap: 10px;
-  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  gap: 12px;
+  padding: 12px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--border-subtle);
   background: rgba(8, 15, 31, 0.96);
   flex-shrink: 0;
@@ -2858,8 +2947,8 @@ body.is-sheet-open {
   .arsenal-toolbar {
     flex-direction: column;
     align-items: stretch;
-    gap: 8px;
-    padding-bottom: 10px;
+    gap: 10px;
+    padding-bottom: 12px;
     min-width: 0;
   }
 
@@ -2871,7 +2960,7 @@ body.is-sheet-open {
     min-width: 0;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-bottom: 2px;
+    padding-bottom: 3px;
   }
 
   .arsenal-toolbar .pill-group::-webkit-scrollbar,
@@ -2886,28 +2975,32 @@ body.is-sheet-open {
     white-space: nowrap;
   }
 
+  .arsenal-grid {
+    gap: 16px;
+  }
+
   /* Arsenal Card: Full-width image on top + full-width text below (zero squishing) */
   .arsenal-card-main {
-    padding: 13px;
-    gap: 11px;
+    padding: 16px;
+    gap: 14px;
   }
 
   .arsenal-card-top {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 12px;
     padding-right: 0;
   }
 
   .arsenal-card-top .thumb-weapon-md {
     width: 100%;
-    height: 98px;
+    height: 104px;
   }
 
   .arsenal-compare-toggle {
-    top: 18px;
-    right: 18px;
-    padding: 5px 9px;
+    top: 20px;
+    right: 20px;
+    padding: 6px 10px;
     font-size: 11px;
     background: rgba(8, 15, 31, 0.88);
     backdrop-filter: blur(6px);
@@ -2915,17 +3008,36 @@ body.is-sheet-open {
 
   .arsenal-card-title {
     font-size: 18px;
+    margin: 5px 0 4px;
   }
 
-  /* Werkbank Header: Clean Vertical Stack, Zero Overlap */
+  .arsenal-meters {
+    gap: 9px;
+    padding: 12px 13px;
+  }
+
+  /* Werkbank Vertical Rhythm */
+  .builder-wrap {
+    gap: 18px;
+  }
+
+  .builder-wrap .stack-md {
+    gap: 16px;
+  }
+
+  /* Werkbank Header: Clean Vertical Stack, Generous Breathing Room */
   .wb-header-card {
-    padding: 12px;
-    gap: 11px;
+    padding: 15px;
+    gap: 15px;
     overflow: hidden;
   }
 
+  .wb-header-top {
+    gap: 14px;
+  }
+
   .wb-header-nav {
-    gap: 6px;
+    gap: 8px;
     flex-wrap: nowrap;
     min-width: 0;
   }
@@ -2933,12 +3045,12 @@ body.is-sheet-open {
   .wb-header-identity {
     flex-direction: column;
     align-items: stretch;
-    gap: 10px;
+    gap: 12px;
   }
 
   .wb-header-identity .thumb-weapon-lg {
     width: 100%;
-    height: 104px;
+    height: 108px;
   }
 
   .weapon-banner-name {
@@ -2946,25 +3058,36 @@ body.is-sheet-open {
   }
 
   .weapon-banner-actions {
-    gap: 5px;
+    gap: 8px;
     flex-wrap: nowrap;
     min-width: 0;
   }
 
   .weapon-banner-actions .btn,
   .wb-back-btn {
-    padding: 5px 8px;
-    font-size: 11px;
-    min-height: 34px;
-    gap: 4px;
+    padding: 6px 10px;
+    font-size: 11.5px;
+    min-height: 36px;
+    gap: 5px;
     white-space: nowrap;
+  }
+
+  .wb-weapon-notes {
+    gap: 10px;
+    padding-top: 13px;
+  }
+
+  .wb-weapon-note {
+    width: 100%;
+    padding: 8px 11px;
+    line-height: 1.45;
   }
 
   .wb-preset-strip {
     flex-direction: column;
     align-items: stretch;
-    gap: 6px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 13px;
     min-width: 0;
   }
 
@@ -2973,44 +3096,78 @@ body.is-sheet-open {
     overflow-x: auto;
     max-width: 100%;
     min-width: 0;
+    gap: 8px;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-bottom: 2px;
+    padding-bottom: 3px;
   }
 
   .wb-preset-pill {
     flex-shrink: 0;
     white-space: nowrap;
-    min-height: 36px;
+    min-height: 38px;
+    padding: 7px 12px;
   }
 
-  /* Werkbank Panel & Horizontal Scroll Filter/Sort */
+  /* 4 Slot Tabs: Roomy 2x2 Grid, Zero Overlap with Clear Button */
+  .wb-slot-tabs {
+    gap: 10px;
+  }
+
+  .wb-slot-tab {
+    padding: 10px;
+    gap: 9px;
+    min-height: 60px;
+  }
+
+  .wb-slot-tab .thumb-sm {
+    width: 36px;
+    height: 36px;
+  }
+
+  .wb-slot-tab-body.has-clear {
+    padding-right: 24px;
+  }
+
+  .wb-slot-tab-body.has-clear .wb-slot-count {
+    display: none;
+  }
+
+  .wb-slot-clear {
+    top: 7px;
+    right: 7px;
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Werkbank Panel & Attachment Tiles: Generous Spacing */
   .gunsmith-panel {
-    padding: 12px;
+    padding: 15px;
+    gap: 14px;
   }
 
-  .wb-panel-controls {
-    width: 100%;
-    justify-content: space-between;
+  .wb-panel-head {
+    gap: 12px;
   }
 
   .wb-slot-search-wrap {
     max-width: none;
-    flex: 1;
   }
 
   .wb-filter-row {
     flex-direction: column;
     align-items: stretch;
-    gap: 7px;
+    gap: 10px;
+    padding-bottom: 13px;
   }
 
   .wb-scroll-strip {
     flex-wrap: nowrap;
     overflow-x: auto;
+    gap: 7px;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    padding-bottom: 2px;
+    padding-bottom: 3px;
   }
 
   .wb-scroll-strip .pill-btn {
@@ -3018,30 +3175,56 @@ body.is-sheet-open {
     white-space: nowrap;
   }
 
-  .wb-slot-tab {
-    padding: 8px;
-    min-height: 54px;
+  .gunsmith-tiles-grid {
+    gap: 14px;
   }
 
-  /* Diff table slightly tighter for 390px screens inside bottom sheet */
-  .diff-axis-row,
-  .diff-row {
-    grid-template-columns: 94px minmax(0, 1fr) 62px;
+  .gunsmith-tile {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .gunsmith-tile-top {
+    gap: 12px;
+  }
+
+  .gunsmith-tile-badges {
     gap: 6px;
   }
 
+  /* Diff table inside bottom sheet */
+  .diff-axis-row,
+  .diff-row {
+    grid-template-columns: 92px minmax(0, 1fr) 62px;
+    gap: 8px;
+  }
+
   .diff-delta-pill {
-    min-width: 56px;
+    min-width: 58px;
     font-size: 10.5px;
-    padding: 3px 5px;
+    padding: 3px 6px;
   }
 
   /* Compare tray on mobile */
   .compare-tray {
     width: calc(100vw - 20px);
     bottom: 10px;
-    padding: 10px 12px;
-    gap: 8px;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+}
+
+@media (max-width: 410px) {
+  .hide-xxs {
+    display: none;
+  }
+
+  .show-xxs {
+    display: inline;
+  }
+
+  .diff-axis-row {
+    font-size: 8px;
   }
 }
 

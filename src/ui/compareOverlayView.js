@@ -1,6 +1,6 @@
-import { getWeaponMetaGuide } from '../data/metaGuide.js?v=14';
-import { formatMoa, formatPct, formatPrice, formatWeight } from '../engine/stats.js?v=14';
-import { esc, icon, renderThumb } from './svg.js?v=14';
+import { getWeaponMetaGuide } from '../data/metaGuide.js?v=15';
+import { formatMoa, formatPct, formatPrice, formatWeight } from '../engine/stats.js?v=15';
+import { esc, icon, renderThumb } from './svg.js?v=15';
 
 function bestIndex(values, lowerIsBetter) {
   let bestVal = null;

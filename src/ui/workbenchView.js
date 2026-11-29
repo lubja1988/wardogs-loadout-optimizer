@@ -2,8 +2,8 @@ import {
   getAttachmentPraxisHints,
   getWeaponMetaGuide,
   resolveCommunityMetaLoadout,
-} from '../data/metaGuide.js?v=14';
-import { diagnoseWeapon } from '../engine/diagnosis.js?v=14';
+} from '../data/metaGuide.js?v=15';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=15';
 import {
   calculateAttachmentStats,
   calculateLoadoutStats,
@@ -12,8 +12,8 @@ import {
   formatPrice,
   formatWeight,
   getAttachmentBadges,
-} from '../engine/stats.js?v=14';
-import { esc, icon, renderThumb } from './svg.js?v=14';
+} from '../engine/stats.js?v=15';
+import { esc, icon, renderThumb } from './svg.js?v=15';
 
 const SLOT_TABS = [
   { key: 'sight', title: 'Optik', emptyLabel: 'Kimme & Korn' },
@@ -424,9 +424,9 @@ export function renderWorkbenchInspector({
       <div class="diff-axis-row ${isHovering ? 'is-hover-mode' : ''}" aria-hidden="true">
         <span>Wert</span>
         <div class="diff-axis-scale">
-          <span class="text-rose" style="opacity:0.85;">← Schlechter</span>
+          <span class="text-rose" style="opacity:0.85;"><span class="hide-xxs">← Schlechter</span><span class="show-xxs">← Schlecht</span></span>
           <span class="diff-axis-center">${isHovering ? 'Aktuell' : 'Basis'}</span>
-          <span class="text-emerald" style="opacity:0.85;">Besser →</span>
+          <span class="text-emerald" style="opacity:0.85;"><span class="hide-xxs">Besser →</span><span class="show-xxs">Besser →</span></span>
         </div>
         <span style="text-align:right;">${isHovering ? 'Delta' : 'vs. Basis'}</span>
       </div>
@@ -634,12 +634,12 @@ export function renderWorkbenchView(state) {
           data-slot="${key}"
         >
           ${renderThumb(equipped?.imageUrl ?? null, equipped ? equipped.name : emptyLabel, key, 'thumb-sm')}
-          <div style="min-width:0;flex:1;padding-right:${isModded && key !== 'magazine' ? '18px' : '0'};">
+          <div class="wb-slot-tab-body ${isModded && key !== 'magazine' ? 'has-clear' : ''}">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:4px;">
               <span class="label-caps ${isActive ? 'text-amber' : 'faint'}" style="font-size:9px;">${esc(title)}</span>
-              <span class="font-mono faint" style="font-size:9px;">${compatCount > 0 ? compatCount : '—'}</span>
+              <span class="font-mono faint wb-slot-count" style="font-size:9px;">${compatCount > 0 ? compatCount : '—'}</span>
             </div>
-            <div class="truncate" style="font-size:12px;font-weight:700;color:${isModded ? 'var(--text-primary)' : 'var(--text-muted)'};margin-top:1px;">
+            <div class="truncate" style="font-size:12px;font-weight:700;color:${isModded ? 'var(--text-primary)' : 'var(--text-muted)'};margin-top:2px;">
               ${esc(equipped ? equipped.name : emptyLabel)}
             </div>
           </div>
@@ -765,44 +765,50 @@ export function renderWorkbenchView(state) {
           data-hover-slot="${resolvedActiveSlot}"
           data-hover-att="${esc(attKey)}"
         >
-          <div style="display:flex;align-items:flex-start;gap:11px;min-width:0;">
+          <div class="gunsmith-tile-top">
             ${renderThumb(att?.imageUrl ?? null, title, resolvedActiveSlot, 'thumb-md')}
             <div style="min-width:0;flex:1;">
-              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:5px;">
-                <span class="font-display" style="font-size:13px;font-weight:700;line-height:1.25;color:var(--text-primary);">
+              <div class="gunsmith-tile-head">
+                <span class="font-display gunsmith-tile-title">
                   ${esc(title)}
                 </span>
-                <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">
-                  ${
-                    isMetaPick
-                      ? `<span class="badge badge-amber" style="font-size:9px;padding:1px 5px;" title="Season-3 Community-Empfehlung für ${esc(weapon.name)}">${icon('star', 9)} Meta</span>`
-                      : ''
-                  }
-                  ${
-                    isSelected
-                      ? `<span class="badge badge-emerald" style="font-size:9px;padding:1px 5px;">${icon('check', 10)} Aktiv</span>`
-                      : ''
-                  }
-                </div>
+                ${
+                  isMetaPick || isSelected
+                    ? `
+                  <div class="gunsmith-tile-tags">
+                    ${
+                      isMetaPick
+                        ? `<span class="badge badge-amber" style="font-size:9px;padding:1px 6px;" title="Season-3 Community-Empfehlung für ${esc(weapon.name)}">${icon('star', 9)} Meta</span>`
+                        : ''
+                    }
+                    ${
+                      isSelected
+                        ? `<span class="badge badge-emerald" style="font-size:9px;padding:1px 6px;">${icon('check', 10)} Aktiv</span>`
+                        : ''
+                    }
+                  </div>
+                `
+                    : ''
+                }
               </div>
-              <div class="weapon-meta-line font-mono" style="font-size:11px;margin-top:4px;gap:5px;">
+              <div class="weapon-meta-line font-mono" style="font-size:11px;margin-top:5px;gap:6px;">
                 <span style="color:var(--text-secondary);">${esc(optPrice(att))}${priceDeltaHtml}</span>
                 <span>·</span>
                 <span>${esc(att ? formatWeight(att.weight) : '0,00 kg')}${weightDeltaHtml}</span>
               </div>
               ${
                 att?.unlock
-                  ? `<div class="text-amber" style="font-size:10px;margin-top:2px;">${esc(att.unlock.role)} Lvl ${att.unlock.level}</div>`
+                  ? `<div class="text-amber" style="font-size:10px;margin-top:3px;">${esc(att.unlock.role)} Lvl ${att.unlock.level}</div>`
                   : ''
               }
             </div>
           </div>
 
-          <div style="display:flex;flex-wrap:wrap;gap:4px;">
+          <div class="gunsmith-tile-badges">
             ${tileBadges
               .map(
                 (b) =>
-                  `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:10px;padding:1px 6px;">${esc(b.label)}</span>`
+                  `<span class="badge badge-mono ${b.sentiment === 'positive' ? 'badge-emerald' : b.sentiment === 'negative' ? 'badge-rose' : 'badge-neutral'}" style="font-size:10px;padding:2px 7px;">${esc(b.label)}</span>`
               )
               .join('')}
           </div>
@@ -940,7 +946,8 @@ export function renderWorkbenchView(state) {
                 data-weapon-id="${esc(weapon.idLower)}"
               >
                 ${isCompared ? icon('check', 13) : icon('scale', 13)}
-                <span>${isCompared ? 'Im Vergleich' : '+ Vergleichen'}</span>
+                <span class="hide-xs">${isCompared ? 'Im Vergleich' : '+ Vergleichen'}</span>
+                <span class="show-xs">${isCompared ? 'Vergleich' : '+ Vergl.'}</span>
               </button>
 
               ${
@@ -948,7 +955,8 @@ export function renderWorkbenchView(state) {
                   ? `
                 <button type="button" class="btn btn-sm ${justSavedBuild ? 'btn-emerald' : 'btn-primary'}" data-action="save-current-build">
                   ${icon(justSavedBuild ? 'check' : 'bookmark', 13)}
-                  <span>${justSavedBuild ? 'Gemerkt!' : 'Build merken'}</span>
+                  <span class="hide-xs">${justSavedBuild ? 'Gemerkt!' : 'Build merken'}</span>
+                  <span class="show-xs">${justSavedBuild ? 'Gemerkt' : 'Merken'}</span>
                 </button>
               `
                   : ''
@@ -1068,35 +1076,35 @@ export function renderWorkbenchView(state) {
         <!-- 2. Main 2-Column Gunsmith Workspace -->
         <div class="builder-workspace">
           <!-- Left: 4 Slot Tabs + Attachment Tiles -->
-          <div class="stack-sm" style="min-width:0;">
+          <div class="stack-md" style="min-width:0;">
             <div class="wb-slot-tabs">${slotTabsHtml}</div>
 
             <div class="gunsmith-panel">
               <div class="wb-panel-head">
-                <div style="display:flex;align-items:center;gap:8px;">
-                  <span class="text-amber">${icon('wrench', 15)}</span>
-                  <h2 class="sub-heading">${esc(activeSlotMeta.title)}</h2>
-                  <span class="badge badge-neutral badge-mono">${weapon.compatibleSlots[resolvedActiveSlot].length}</span>
-                </div>
-
-                <div class="wb-panel-controls">
-                  <div class="search-box wb-slot-search-wrap">
-                    <span class="search-icon">${icon('search', 13)}</span>
-                    <input
-                      type="text"
-                      id="builder-slot-search"
-                      class="search-input"
-                      style="padding:6px 10px 6px 30px;font-size:12px;"
-                      placeholder="${esc(activeSlotMeta.title)} filtern…"
-                      value="${esc(builderSlotSearch)}"
-                      data-input="builder-slot-search"
-                    />
+                <div class="wb-panel-title-row">
+                  <div style="display:flex;align-items:center;gap:8px;">
+                    <span class="text-amber">${icon('wrench', 15)}</span>
+                    <h2 class="sub-heading">${esc(activeSlotMeta.title)}</h2>
+                    <span class="badge badge-neutral badge-mono">${weapon.compatibleSlots[resolvedActiveSlot].length}</span>
                   </div>
 
                   <div class="segmented-mini" role="group" aria-label="Kachel-Anzeige">
                     <button type="button" class="segmented-mini-btn ${builderTileMode === 'diff' ? 'is-active' : ''}" data-action="builder-tile-mode" data-mode="diff">Diff</button>
                     <button type="button" class="segmented-mini-btn ${builderTileMode === 'raw' ? 'is-active' : ''}" data-action="builder-tile-mode" data-mode="raw">Roh</button>
                   </div>
+                </div>
+
+                <div class="search-box wb-slot-search-wrap">
+                  <span class="search-icon">${icon('search', 13)}</span>
+                  <input
+                    type="text"
+                    id="builder-slot-search"
+                    class="search-input"
+                    style="padding:7px 10px 7px 32px;font-size:12px;"
+                    placeholder="${esc(activeSlotMeta.title)} filtern…"
+                    value="${esc(builderSlotSearch)}"
+                    data-input="builder-slot-search"
+                  />
                 </div>
               </div>
 
