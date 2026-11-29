@@ -3,10 +3,10 @@ import {
   indexLocalIconFiles,
   resolveLocalIcon,
   revokeLocalIcons,
-} from './data/icons.js?v=13';
-import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js?v=13';
-import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js?v=13';
-import { diagnoseWeapon } from './engine/diagnosis.js?v=13';
+} from './data/icons.js?v=14';
+import { fetchLiveDataset, loadLocalDatasetFiles } from './data/loader.js?v=14';
+import { getWeaponMetaGuide, resolveCommunityMetaLoadout } from './data/metaGuide.js?v=14';
+import { diagnoseWeapon } from './engine/diagnosis.js?v=14';
 import {
   AUTO_BUILD_PRESETS,
   calculateLoadoutStats,
@@ -14,12 +14,12 @@ import {
   DEFAULT_WEIGHTS,
   getDefaultLoadout,
   optimizeLoadout,
-} from './engine/stats.js?v=13';
-import { renderArsenalView } from './ui/arsenalView.js?v=13';
-import { renderCompareOverlayView } from './ui/compareOverlayView.js?v=13';
-import { renderCheatSheetModal, renderLocalDataModal } from './ui/modals.js?v=13';
-import { esc, icon } from './ui/svg.js?v=13';
-import { renderWorkbenchInspector, renderWorkbenchView } from './ui/workbenchView.js?v=13';
+} from './engine/stats.js?v=14';
+import { renderArsenalView } from './ui/arsenalView.js?v=14';
+import { renderCompareOverlayView } from './ui/compareOverlayView.js?v=14';
+import { renderCheatSheetModal, renderLocalDataModal } from './ui/modals.js?v=14';
+import { esc, icon } from './ui/svg.js?v=14';
+import { renderWorkbenchInspector, renderWorkbenchView } from './ui/workbenchView.js?v=14';
 
 const rootEl = document.getElementById('root');
 
@@ -53,6 +53,8 @@ const state = {
   builderSlotSort: 'recommended',
   builderSlotSubFilter: 'all',
   builderTileMode: 'diff',
+  mobileStatsOpen: false,
+  mobilePreviewOption: null,
   savedBuilds: [],
   justSavedBuild: false,
 
@@ -64,6 +66,13 @@ const state = {
   localModalOpen: false,
   localModalError: null,
 };
+
+function isMobileWorkbenchViewport() {
+  return (
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 1080 || Boolean(window.matchMedia?.('(hover: none)').matches))
+  );
+}
 
 // Hidden file inputs persisted outside #root so re-renders never drop file pickers
 const jsonFileInput = document.createElement('input');
@@ -192,7 +201,7 @@ function renderHeader(view) {
         <button type="button" class="brand brand-btn" data-action="go-arsenal" title="Zurück zum Arsenal">
           <div class="brand-mark">${icon('crosshair', 19)}</div>
           <div style="text-align:left;">
-            <div class="brand-title">WARDOGS <span>Loadout Optimizer</span></div>
+            <div class="brand-title">WARDOGS <span class="brand-sub">Loadout Optimizer</span></div>
             <div class="brand-meta">
               ${
                 view.dataset
@@ -215,7 +224,8 @@ function renderHeader(view) {
               data-compare-mode="builds"
             >
               ${icon('bookmark', 13)}
-              <span>Gemerkt (${view.savedBuilds.length})</span>
+              <span class="hide-xs">Gemerkt (${view.savedBuilds.length})</span>
+              <span class="show-xs">${view.savedBuilds.length}</span>
             </button>
           `
               : ''
@@ -228,7 +238,8 @@ function renderHeader(view) {
             title="Die 4 Season-3 Meta-Regeln & Slot-Favoriten"
           >
             ${icon('book', 13)}
-            <span>Meta-Spickzettel</span>
+            <span class="hide-xs">Meta-Spickzettel</span>
+            <span class="show-xs">Meta</span>
           </button>
 
           <button
@@ -252,6 +263,11 @@ let lastBuilderHoverKey = null;
 function render() {
   lastBuilderHoverKey = null;
   const view = getDerivedViewState();
+  if (typeof document !== 'undefined' && document.body) {
+    const sheetActive =
+      view.screen === 'workbench' && Boolean(state.mobileStatsOpen || state.mobilePreviewOption);
+    document.body.classList.toggle('is-sheet-open', sheetActive);
+  }
 
   let mainContent = '';
   if (view.loading && !view.dataset) {
@@ -424,12 +440,16 @@ rootEl.addEventListener('click', (e) => {
     /* Navigation */
     case 'go-arsenal': {
       state.screen = 'arsenal';
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
     }
     case 'go-workbench-back': {
       state.screen = 'workbench';
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
       break;
@@ -444,6 +464,8 @@ rootEl.addEventListener('click', (e) => {
         state.builderSlotSearch = '';
         state.builderSlotSubFilter = 'all';
       }
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
       state.screen = 'workbench';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
@@ -452,6 +474,8 @@ rootEl.addEventListener('click', (e) => {
     case 'open-compare': {
       state.previousScreen = state.screen === 'compare' ? state.previousScreen : state.screen;
       state.compareMode = target.dataset.compareMode || 'weapons';
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
       state.screen = 'compare';
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
@@ -501,6 +525,8 @@ rootEl.addEventListener('click', (e) => {
     /* Workbench Actions */
     case 'wb-preset': {
       applyWorkbenchPreset(target.dataset.preset, view.activeWeapon);
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
       render();
       break;
     }
@@ -510,6 +536,7 @@ rootEl.addEventListener('click', (e) => {
         state.builderActiveSlot = slot;
         state.builderSlotSearch = '';
         state.builderSlotSubFilter = 'all';
+        state.mobilePreviewOption = null;
         render();
       }
       break;
@@ -535,12 +562,58 @@ rootEl.addEventListener('click', (e) => {
     case 'builder-select-slot': {
       const slot = target.dataset.slot;
       const attId = target.dataset.attId;
+      const immediate = target.dataset.immediate === 'true';
+
+      // Mobile / Touch: preview before applying so users see the full diff first
+      if (!immediate && isMobileWorkbenchViewport() && view.effectiveLoadout) {
+        const currentId = view.effectiveLoadout[slot]?.idLower ?? '__null__';
+        if (currentId === attId) {
+          state.mobilePreviewOption = null;
+          state.mobileStatsOpen = true;
+        } else {
+          state.mobilePreviewOption = { slot, attId };
+          state.mobileStatsOpen = false;
+        }
+        render();
+        break;
+      }
+
       state.slotOverrides = {
         ...state.slotOverrides,
         [slot]: attId === '__null__' ? null : attId,
       };
       state.activePresetKey = null;
       state.activePresetLabel = 'Eigener Build';
+      state.mobilePreviewOption = null;
+      render();
+      break;
+    }
+    case 'open-mobile-stats': {
+      state.mobilePreviewOption = null;
+      state.mobileStatsOpen = true;
+      render();
+      break;
+    }
+    case 'close-mobile-sheet': {
+      if (target.classList.contains('wb-sheet-backdrop') && e.target !== target) {
+        break;
+      }
+      state.mobileStatsOpen = false;
+      state.mobilePreviewOption = null;
+      render();
+      break;
+    }
+    case 'mobile-apply-preview': {
+      if (!state.mobilePreviewOption) break;
+      const { slot, attId } = state.mobilePreviewOption;
+      state.slotOverrides = {
+        ...state.slotOverrides,
+        [slot]: attId === '__null__' ? null : attId,
+      };
+      state.activePresetKey = null;
+      state.activePresetLabel = 'Eigener Build';
+      state.mobilePreviewOption = null;
+      state.mobileStatsOpen = false;
       render();
       break;
     }
@@ -671,8 +744,9 @@ rootEl.addEventListener('input', (e) => {
   }
 });
 
-// Instant hover preview in Werkbank (deduplicated DOM patch, zero flicker!)
+// Instant hover preview in Werkbank (deduplicated DOM patch, zero flicker; desktop only)
 rootEl.addEventListener('mouseover', (e) => {
+  if (isMobileWorkbenchViewport()) return;
   const slotOpt = e.target.closest('[data-hover-slot]');
   if (slotOpt && state.screen === 'workbench') {
     const slot = slotOpt.dataset.hoverSlot;
@@ -711,6 +785,7 @@ rootEl.addEventListener('mouseover', (e) => {
 });
 
 rootEl.addEventListener('mouseout', (e) => {
+  if (isMobileWorkbenchViewport()) return;
   const menu = e.target.closest('[data-hover-clear-slot]');
   if (menu && !menu.contains(e.relatedTarget) && state.screen === 'workbench') {
     lastBuilderHoverKey = null;
@@ -733,12 +808,14 @@ rootEl.addEventListener('mouseout', (e) => {
   }
 });
 
-// Escape closes modals
+// Escape closes modals and mobile preview/stats sheet
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (state.cheatSheetOpen || state.localModalOpen) {
+  if (state.cheatSheetOpen || state.localModalOpen || state.mobileStatsOpen || state.mobilePreviewOption) {
     state.cheatSheetOpen = false;
     state.localModalOpen = false;
+    state.mobileStatsOpen = false;
+    state.mobilePreviewOption = null;
     render();
   }
 });

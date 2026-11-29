@@ -673,7 +673,7 @@ input:focus-visible {
 }
 
 .builder-workspace-sidebar {
-  order: -1;
+  display: none;
 }
 
 @media (min-width: 1080px) {
@@ -683,7 +683,7 @@ input:focus-visible {
   }
 
   .builder-workspace-sidebar {
-    order: 0;
+    display: block;
     position: sticky;
     top: 72px;
   }
@@ -2534,3 +2534,514 @@ input:focus-visible {
 .cheatsheet-table tbody tr:last-child td {
   border-bottom: none;
 }
+
+/* ============================================================================
+   Mobile & Touch Optimizations + Preview-Before-Apply Bottom Sheet
+   ============================================================================ */
+
+body.is-sheet-open {
+  overflow: hidden;
+}
+
+.show-xs {
+  display: none;
+}
+
+.wb-header-top {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wb-header-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.wb-header-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-width: 0;
+  flex: 1;
+}
+
+.wb-header-info {
+  min-width: 0;
+  flex: 1;
+}
+
+@media (min-width: 960px) {
+  .wb-header-top {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .wb-header-nav {
+    display: contents;
+  }
+
+  .wb-back-btn {
+    order: 1;
+  }
+
+  .wb-header-identity {
+    order: 2;
+  }
+
+  .weapon-banner-actions {
+    order: 3;
+    flex-shrink: 0;
+  }
+}
+
+.wb-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wb-panel-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.wb-slot-search-wrap {
+  width: 100%;
+  max-width: 210px;
+}
+
+.wb-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.wb-sort-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.gunsmith-tile.is-previewed {
+  border-color: var(--amber);
+  background: rgba(245, 158, 11, 0.08);
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.35);
+}
+
+.wb-mobile-touch-hint {
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 2px 2px 4px;
+}
+
+/* ---- Sticky Bottom Build Bar (Mobile / Tablet < 1080px) ---- */
+.wb-mobile-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 44;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(8, 15, 31, 0.96);
+  border-top: 1px solid var(--border-amber);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.55);
+}
+
+.wb-mobile-bar-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+}
+
+.wb-mobile-bar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.wb-mobile-stats-btn {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 8px 14px;
+}
+
+.builder-wrap.has-mobile-bar {
+  padding-bottom: 84px;
+}
+
+/* ---- Bottom-Sheet Preview & Stats Drawer ---- */
+.wb-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.wb-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  background: var(--bg-surface);
+  border-top: 1px solid var(--border-amber);
+  border-left: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -20px 50px rgba(0, 0, 0, 0.7);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: wb-sheet-up 0.16s ease-out;
+}
+
+@keyframes wb-sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.wb-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.35);
+  margin: 8px auto 2px;
+  flex-shrink: 0;
+}
+
+.wb-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 14px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+
+.wb-sheet-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wb-sheet-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.5fr;
+  gap: 10px;
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border-subtle);
+  background: rgba(8, 15, 31, 0.96);
+  flex-shrink: 0;
+}
+
+.wb-sheet-actions.is-single {
+  grid-template-columns: 1fr;
+}
+
+.wb-sheet-actions .btn {
+  min-height: 44px;
+  justify-content: center;
+  font-size: 13px;
+}
+
+@media (min-width: 1080px) {
+  .wb-mobile-bar,
+  .wb-sheet-backdrop,
+  .wb-mobile-touch-hint {
+    display: none;
+  }
+
+  .builder-wrap.has-mobile-bar {
+    padding-bottom: 0;
+  }
+}
+
+/* ---- Smartphone Viewport Refinements (< 640px) ---- */
+@media (max-width: 639px) {
+  .hide-xs {
+    display: none;
+  }
+
+  .show-xs {
+    display: inline;
+  }
+
+  .brand-sub {
+    display: none;
+  }
+
+  .header-inner {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .brand-mark {
+    width: 32px;
+    height: 32px;
+  }
+
+  .brand-title {
+    font-size: 15px;
+  }
+
+  .brand-meta {
+    font-size: 10px;
+    gap: 4px;
+  }
+
+  .header-controls {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .app-main {
+    padding-top: 14px;
+    padding-bottom: 24px;
+  }
+
+  /* Arsenal Hero & Swipeable 1-Line Filter/Sort Strips */
+  .arsenal-hero {
+    gap: 10px;
+  }
+
+  .arsenal-hero h1 {
+    font-size: 21px;
+  }
+
+  .arsenal-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding-bottom: 10px;
+    min-width: 0;
+  }
+
+  .arsenal-toolbar .pill-group,
+  .arsenal-toolbar > div {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .arsenal-toolbar .pill-group::-webkit-scrollbar,
+  .arsenal-toolbar > div::-webkit-scrollbar,
+  .wb-preset-pills::-webkit-scrollbar,
+  .wb-scroll-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .arsenal-toolbar .pill-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  /* Arsenal Card: Full-width image on top + full-width text below (zero squishing) */
+  .arsenal-card-main {
+    padding: 13px;
+    gap: 11px;
+  }
+
+  .arsenal-card-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding-right: 0;
+  }
+
+  .arsenal-card-top .thumb-weapon-md {
+    width: 100%;
+    height: 98px;
+  }
+
+  .arsenal-compare-toggle {
+    top: 18px;
+    right: 18px;
+    padding: 5px 9px;
+    font-size: 11px;
+    background: rgba(8, 15, 31, 0.88);
+    backdrop-filter: blur(6px);
+  }
+
+  .arsenal-card-title {
+    font-size: 18px;
+  }
+
+  /* Werkbank Header: Clean Vertical Stack, Zero Overlap */
+  .wb-header-card {
+    padding: 12px;
+    gap: 11px;
+    overflow: hidden;
+  }
+
+  .wb-header-nav {
+    gap: 6px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .wb-header-identity {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .wb-header-identity .thumb-weapon-lg {
+    width: 100%;
+    height: 104px;
+  }
+
+  .weapon-banner-name {
+    font-size: 21px;
+  }
+
+  .weapon-banner-actions {
+    gap: 5px;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .weapon-banner-actions .btn,
+  .wb-back-btn {
+    padding: 5px 8px;
+    font-size: 11px;
+    min-height: 34px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .wb-preset-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding-top: 10px;
+    min-width: 0;
+  }
+
+  .wb-preset-pills {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    max-width: 100%;
+    min-width: 0;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .wb-preset-pill {
+    flex-shrink: 0;
+    white-space: nowrap;
+    min-height: 36px;
+  }
+
+  /* Werkbank Panel & Horizontal Scroll Filter/Sort */
+  .gunsmith-panel {
+    padding: 12px;
+  }
+
+  .wb-panel-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .wb-slot-search-wrap {
+    max-width: none;
+    flex: 1;
+  }
+
+  .wb-filter-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 7px;
+  }
+
+  .wb-scroll-strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  .wb-scroll-strip .pill-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+
+  .wb-slot-tab {
+    padding: 8px;
+    min-height: 54px;
+  }
+
+  /* Diff table slightly tighter for 390px screens inside bottom sheet */
+  .diff-axis-row,
+  .diff-row {
+    grid-template-columns: 94px minmax(0, 1fr) 62px;
+    gap: 6px;
+  }
+
+  .diff-delta-pill {
+    min-width: 56px;
+    font-size: 10.5px;
+    padding: 3px 5px;
+  }
+
+  /* Compare tray on mobile */
+  .compare-tray {
+    width: calc(100vw - 20px);
+    bottom: 10px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+}
+

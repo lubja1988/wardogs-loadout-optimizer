@@ -2,8 +2,8 @@ import {
   getAttachmentPraxisHints,
   getWeaponMetaGuide,
   resolveCommunityMetaLoadout,
-} from '../data/metaGuide.js?v=13';
-import { diagnoseWeapon } from '../engine/diagnosis.js?v=13';
+} from '../data/metaGuide.js?v=14';
+import { diagnoseWeapon } from '../engine/diagnosis.js?v=14';
 import {
   calculateAttachmentStats,
   calculateLoadoutStats,
@@ -12,8 +12,8 @@ import {
   formatPrice,
   formatWeight,
   getAttachmentBadges,
-} from '../engine/stats.js?v=13';
-import { esc, icon, renderThumb } from './svg.js?v=13';
+} from '../engine/stats.js?v=14';
+import { esc, icon, renderThumb } from './svg.js?v=14';
 
 const SLOT_TABS = [
   { key: 'sight', title: 'Optik', emptyLabel: 'Kimme & Korn' },
@@ -266,6 +266,7 @@ export function renderWorkbenchInspector({
   hoveredOption,
   activeSlot = 'sight',
   currentSlotAttachment = null,
+  isTouchMode = false,
 }) {
   const isHovering = Boolean(previewStats && hoveredOption);
   const shown = previewStats ?? effectiveStats;
@@ -281,7 +282,7 @@ export function renderWorkbenchInspector({
   const adsDeltaSec = isHovering ? effectiveStats.finalAdsTime - previewStats.finalAdsTime : 0;
   const adsBadgeText = Math.abs(adsDeltaSec) >= 0.01 ? fmtSignedSec(adsDeltaSec) : undefined;
 
-  // Count how many stats improve vs. worsen on hover for a 1-glance verdict pill
+  // Count how many stats improve vs. worsen on hover/preview for a 1-glance verdict pill
   const statDeltas = isHovering
     ? [
         -(previewStats.verticalRecoilPct - effectiveStats.verticalRecoilPct),
@@ -302,7 +303,9 @@ export function renderWorkbenchInspector({
     else lossCount += 1;
   }
 
-  let verdictBadgeHtml = `<span class="faint" style="font-size:10px;">Hover links vergleicht</span>`;
+  let verdictBadgeHtml = isTouchMode
+    ? `<span class="faint" style="font-size:10px;">Aktueller Stand</span>`
+    : `<span class="faint" style="font-size:10px;">Hover links vergleicht</span>`;
   if (isHovering) {
     if (gainCount > 0 && lossCount === 0) {
       verdictBadgeHtml = `<span class="badge badge-emerald" style="font-size:10px;padding:1px 7px;">▲ Klar besser</span>`;
@@ -315,7 +318,7 @@ export function renderWorkbenchInspector({
     }
   }
 
-  // Extra non-bar swap highlights (Mag, Zoom, Schalldämpfer) shown inline when hovering
+  // Extra non-bar swap highlights (Mag, Zoom, Schalldämpfer) shown inline when hovering/previewing
   const swapExtras = [];
   if (isHovering) {
     if (magDiff !== 0) {
@@ -385,7 +388,7 @@ export function renderWorkbenchInspector({
     <div class="inspector-swap-box ${isHovering ? 'is-previewing' : ''}">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <span class="label-caps ${isHovering ? 'text-amber' : 'faint'}" style="font-size:9px;">
-          ${isHovering ? `${esc(slotMeta.title)}: Hover vs. Aktuell` : `Aktiv in ${esc(slotMeta.title)}`}
+          ${isHovering ? `${esc(slotMeta.title)}: ${isTouchMode ? 'Vorschau' : 'Hover'} vs. Aktuell` : `Aktiv in ${esc(slotMeta.title)}`}
         </span>
         ${verdictBadgeHtml}
       </div>
@@ -581,6 +584,8 @@ export function renderWorkbenchView(state) {
     builderSlotSort = 'recommended',
     builderSlotSubFilter = 'all',
     builderTileMode = 'diff',
+    mobileStatsOpen = false,
+    mobilePreviewOption = null,
   } = state;
 
   if (!dataset || !weapon || !optimization || !effectiveLoadout || !effectiveStats) return '';
@@ -641,7 +646,7 @@ export function renderWorkbenchView(state) {
         </button>
         ${
           isModded && key !== 'magazine'
-            ? `<button type="button" class="wb-slot-clear" data-action="builder-select-slot" data-slot="${key}" data-att-id="__null__" title="${esc(title)} entfernen" aria-label="${esc(title)} entfernen">${icon('x', 11)}</button>`
+            ? `<button type="button" class="wb-slot-clear" data-action="builder-select-slot" data-immediate="true" data-slot="${key}" data-att-id="__null__" title="${esc(title)} entfernen" aria-label="${esc(title)} entfernen">${icon('x', 11)}</button>`
             : ''
         }
       </div>
@@ -725,7 +730,12 @@ export function renderWorkbenchView(state) {
   const tilesHtml = sortedOptions
     .map((opt) => {
       const att = opt.attachment;
+      const attKey = att?.idLower ?? '__null__';
       const isSelected = (activeEquipped?.idLower ?? null) === (att?.idLower ?? null);
+      const isPreviewed =
+        Boolean(mobilePreviewOption) &&
+        mobilePreviewOption.slot === resolvedActiveSlot &&
+        mobilePreviewOption.attId === attKey;
       const isMetaPick = isMetaRecommendedAttachment(att, resolvedActiveSlot, meta, metaLoadout);
       const title = att ? att.name : activeSlotMeta.emptyLabel;
 
@@ -748,12 +758,12 @@ export function renderWorkbenchView(state) {
       return `
         <button
           type="button"
-          class="gunsmith-tile ${isSelected ? 'is-selected' : ''} ${isMetaPick && !isSelected ? 'is-meta-pick' : ''}"
+          class="gunsmith-tile ${isSelected ? 'is-selected' : ''} ${isPreviewed ? 'is-previewed' : ''} ${isMetaPick && !isSelected ? 'is-meta-pick' : ''}"
           data-action="builder-select-slot"
           data-slot="${resolvedActiveSlot}"
-          data-att-id="${esc(att?.idLower ?? '__null__')}"
+          data-att-id="${esc(attKey)}"
           data-hover-slot="${resolvedActiveSlot}"
-          data-hover-att="${esc(att?.idLower ?? '__null__')}"
+          data-hover-att="${esc(attKey)}"
         >
           <div style="display:flex;align-items:flex-start;gap:11px;min-width:0;">
             ${renderThumb(att?.imageUrl ?? null, title, resolvedActiveSlot, 'thumb-md')}
@@ -801,20 +811,155 @@ export function renderWorkbenchView(state) {
     })
     .join('');
 
+  // Build mobile sticky bar & bottom sheet (preview-before-apply + full stats drawer)
+  let mobileBarHtml = '';
+  let mobileSheetHtml = '';
+  if (!weapon.unableToEquipAttachments) {
+    const vertPct = Math.round(effectiveStats.verticalRecoilPct * 10) / 10;
+    const vertSummary =
+      Math.abs(vertPct) >= 0.1
+        ? `<span class="${vertPct < 0 ? 'text-emerald' : 'text-rose'}">Vert ${formatPct(vertPct)}</span>`
+        : `<span class="faint">Vert Basis</span>`;
+
+    mobileBarHtml = `
+      <div class="wb-mobile-bar" role="region" aria-label="Aktuelle Build-Zusammenfassung">
+        <button type="button" class="wb-mobile-bar-summary" data-action="open-mobile-stats">
+          <strong class="font-mono text-amber" style="font-size:16px;">$${effectiveStats.totalPrice.toLocaleString('de-DE')}</strong>
+          <div class="wb-mobile-bar-meta font-mono">
+            <span>${effectiveStats.magazineCapacity} Mag</span>
+            <span class="faint">·</span>
+            ${vertSummary}
+            <span class="faint">·</span>
+            <span>ADS ${effectiveStats.finalAdsTime.toFixed(2).replace('.', ',')}s</span>
+          </div>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm wb-mobile-stats-btn" data-action="open-mobile-stats">
+          <span>Stats ▲</span>
+        </button>
+      </div>
+    `;
+
+    const sheetOpen = Boolean(mobilePreviewOption || mobileStatsOpen);
+    if (sheetOpen) {
+      let previewSlot = resolvedActiveSlot;
+      let previewAtt = null;
+      let previewStats = null;
+      let isPreviewMode = false;
+
+      if (mobilePreviewOption) {
+        previewSlot = mobilePreviewOption.slot;
+        previewAtt =
+          mobilePreviewOption.attId === '__null__'
+            ? null
+            : weapon.compatibleSlots[previewSlot]?.find(
+                (a) => a.idLower === mobilePreviewOption.attId
+              ) ?? null;
+        const currentId = effectiveLoadout[previewSlot]?.idLower ?? null;
+        const nextId = previewAtt?.idLower ?? null;
+        if (currentId !== nextId) {
+          previewStats = calculateLoadoutStats(weapon, {
+            ...effectiveLoadout,
+            [previewSlot]: previewAtt,
+          });
+          isPreviewMode = true;
+        }
+      }
+
+      const previewSlotMeta = SLOT_TABS.find((s) => s.key === previewSlot) ?? activeSlotMeta;
+      const sheetTitle = isPreviewMode
+        ? `Vorschau: ${previewAtt ? previewAtt.name : previewSlotMeta.emptyLabel}`
+        : `Build-Stats · ${weapon.name}`;
+      const applyLabel = previewAtt ? 'Übernehmen' : `${previewSlotMeta.emptyLabel} nutzen`;
+
+      mobileSheetHtml = `
+        <div class="wb-sheet-backdrop" data-action="close-mobile-sheet" role="dialog" aria-modal="true" aria-label="${esc(sheetTitle)}">
+          <div class="wb-sheet" data-stop-propagation="true">
+            <div class="wb-sheet-handle" aria-hidden="true"></div>
+            <div class="wb-sheet-head">
+              <strong class="font-display truncate" style="font-size:14px;">${esc(sheetTitle)}</strong>
+              <button type="button" class="btn btn-secondary btn-sm" style="padding:5px 8px;" data-action="close-mobile-sheet" aria-label="Schließen">
+                ${icon('x', 14)}
+              </button>
+            </div>
+            <div class="wb-sheet-body">
+              ${renderWorkbenchInspector({
+                weapon,
+                allWeapons: dataset.weapons,
+                effectiveLoadout,
+                effectiveStats,
+                previewStats,
+                hoveredOption: isPreviewMode ? { slot: previewSlot, attachment: previewAtt } : null,
+                activeSlot: previewSlot,
+                currentSlotAttachment: effectiveLoadout[previewSlot] ?? null,
+                isTouchMode: true,
+              })}
+            </div>
+            ${
+              isPreviewMode
+                ? `
+              <div class="wb-sheet-actions">
+                <button type="button" class="btn btn-secondary" data-action="close-mobile-sheet">
+                  Abbrechen
+                </button>
+                <button type="button" class="btn btn-primary" data-action="mobile-apply-preview">
+                  ${icon('check', 15)}
+                  <span>${esc(applyLabel)}</span>
+                </button>
+              </div>
+            `
+                : `
+              <div class="wb-sheet-actions is-single">
+                <button type="button" class="btn btn-secondary" data-action="close-mobile-sheet">
+                  Schließen
+                </button>
+              </div>
+            `
+            }
+          </div>
+        </div>
+      `;
+    }
+  }
+
   return `
-    <section class="builder-wrap stack-md">
+    <section class="builder-wrap stack-md ${!weapon.unableToEquipAttachments ? 'has-mobile-bar' : ''}">
       <!-- 1. Unified Weapon Header + Preset Bar -->
       <div class="card wb-header-card">
         <div class="wb-header-top">
-          <div style="display:flex;align-items:flex-start;gap:14px;min-width:0;flex:1;">
+          <div class="wb-header-nav">
             <button type="button" class="btn btn-secondary btn-sm wb-back-btn" data-action="go-arsenal" title="Zurück zur Waffenübersicht">
               ${icon('arrowLeft', 14)}
               <span>Arsenal</span>
             </button>
 
+            <div class="weapon-banner-actions">
+              <button
+                type="button"
+                class="btn btn-secondary btn-sm"
+                data-action="toggle-compare-weapon"
+                data-weapon-id="${esc(weapon.idLower)}"
+              >
+                ${isCompared ? icon('check', 13) : icon('scale', 13)}
+                <span>${isCompared ? 'Im Vergleich' : '+ Vergleichen'}</span>
+              </button>
+
+              ${
+                !weapon.unableToEquipAttachments
+                  ? `
+                <button type="button" class="btn btn-sm ${justSavedBuild ? 'btn-emerald' : 'btn-primary'}" data-action="save-current-build">
+                  ${icon(justSavedBuild ? 'check' : 'bookmark', 13)}
+                  <span>${justSavedBuild ? 'Gemerkt!' : 'Build merken'}</span>
+                </button>
+              `
+                  : ''
+              }
+            </div>
+          </div>
+
+          <div class="wb-header-identity">
             ${renderThumb(weapon.imageUrl, weapon.name, 'weapon', 'thumb-weapon-lg')}
 
-            <div style="min-width:0;flex:1;">
+            <div class="wb-header-info">
               <div class="weapon-meta-line" style="font-size:11px;">
                 <span class="text-amber" style="font-weight:700;">${esc(weapon.category)}</span>
                 <span>·</span>
@@ -843,29 +988,6 @@ export function renderWorkbenchView(state) {
                 )}
               </p>
             </div>
-          </div>
-
-          <div class="weapon-banner-actions">
-            <button
-              type="button"
-              class="btn btn-secondary btn-sm"
-              data-action="toggle-compare-weapon"
-              data-weapon-id="${esc(weapon.idLower)}"
-            >
-              ${isCompared ? icon('check', 13) : icon('scale', 13)}
-              <span>${isCompared ? 'Im Vergleich' : '+ Vergleichen'}</span>
-            </button>
-
-            ${
-              !weapon.unableToEquipAttachments
-                ? `
-              <button type="button" class="btn btn-sm ${justSavedBuild ? 'btn-emerald' : 'btn-primary'}" data-action="save-current-build">
-                ${icon(justSavedBuild ? 'check' : 'bookmark', 13)}
-                <span>${justSavedBuild ? 'Gemerkt!' : 'Build merken'}</span>
-              </button>
-            `
-                : ''
-            }
           </div>
         </div>
 
@@ -950,15 +1072,15 @@ export function renderWorkbenchView(state) {
             <div class="wb-slot-tabs">${slotTabsHtml}</div>
 
             <div class="gunsmith-panel">
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+              <div class="wb-panel-head">
                 <div style="display:flex;align-items:center;gap:8px;">
                   <span class="text-amber">${icon('wrench', 15)}</span>
                   <h2 class="sub-heading">${esc(activeSlotMeta.title)}</h2>
                   <span class="badge badge-neutral badge-mono">${weapon.compatibleSlots[resolvedActiveSlot].length}</span>
                 </div>
 
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:1;justify-content:flex-end;">
-                  <div class="search-box" style="width:100%;max-width:210px;">
+                <div class="wb-panel-controls">
+                  <div class="search-box wb-slot-search-wrap">
                     <span class="search-icon">${icon('search', 13)}</span>
                     <input
                       type="text"
@@ -978,14 +1100,14 @@ export function renderWorkbenchView(state) {
                 </div>
               </div>
 
-              <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--border-subtle);">
-                <div class="pill-group">
+              <div class="wb-filter-row">
+                <div class="pill-group wb-scroll-strip">
                   ${
                     subFilters.length > 0
                       ? subFilters
                           .map(
                             (f) => `
-                          <button type="button" class="pill-btn ${builderSlotSubFilter === f.id ? 'is-active' : ''}" style="padding:4px 9px;font-size:11px;" data-action="builder-slot-subfilter" data-subfilter="${f.id}">
+                          <button type="button" class="pill-btn ${builderSlotSubFilter === f.id ? 'is-active' : ''}" style="padding:5px 10px;font-size:11px;" data-action="builder-slot-subfilter" data-subfilter="${f.id}">
                             ${esc(f.label)}
                           </button>
                         `
@@ -995,16 +1117,20 @@ export function renderWorkbenchView(state) {
                   }
                 </div>
 
-                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;">
-                  <span class="faint" style="font-size:11px;">Sort:</span>
+                <div class="wb-sort-row wb-scroll-strip">
+                  <span class="faint" style="font-size:11px;flex-shrink:0;">Sort:</span>
                   ${SORT_MODES.map(
                     (m) => `
-                    <button type="button" class="pill-btn ${builderSlotSort === m.id ? 'is-active' : ''}" style="padding:4px 8px;font-size:11px;" data-action="builder-slot-sort" data-sort="${m.id}">
+                    <button type="button" class="pill-btn ${builderSlotSort === m.id ? 'is-active' : ''}" style="padding:5px 9px;font-size:11px;" data-action="builder-slot-sort" data-sort="${m.id}">
                       ${esc(m.label)}
                     </button>
                   `
                   ).join('')}
                 </div>
+              </div>
+
+              <div class="wb-mobile-touch-hint faint">
+                Tippe auf einen Aufsatz für den Vergleich — erst danach übernehmen.
               </div>
 
               ${
@@ -1015,7 +1141,7 @@ export function renderWorkbenchView(state) {
             </div>
           </div>
 
-          <!-- Right: Fixed-Height Sticky Stat & Risk Inspector -->
+          <!-- Right: Fixed-Height Sticky Stat & Risk Inspector (Desktop >= 1080px) -->
           <aside class="builder-workspace-sidebar">
             <div id="builder-sticky-stats" class="sticky-stats">
               ${renderWorkbenchInspector({
@@ -1033,6 +1159,8 @@ export function renderWorkbenchView(state) {
         </div>
       `
       }
+      ${mobileBarHtml}
+      ${mobileSheetHtml}
     </section>
   `;
 }
